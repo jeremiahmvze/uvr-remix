@@ -155,3 +155,15 @@ with Web Audio in the page:
 - Model-based tools now have a "Use Apple GPU" switch. It is the shared `is_gpu_conversion` setting, as in UVR 6.
 - Upstream quirk: AutoMashup reads its songs from `automashup_tracks`, not the job inputs, so the engine fills that setting (the first file is the main track).
 - Known gaps: dropping files onto the window still feeds the Separate tab; Apollo with an unregistered file needs UVR 6's config dialog, which isn't in the web UI.
+
+### Stage 5 result (packaging by Sonnet, medium effort; release by Opus)
+- `tools/package_app.sh` builds `dist/build/UVR Remix.app` (1.7 GB), never touching /Applications. Contents:
+  - Python: a uv python-build-standalone cpython 3.11.15, with deps from `tools/bundle-requirements.txt` (a pinned freeze of ~/.uvr6-venv: torch 2.15.0, pyside6-essentials).
+  - `Resources/bin`: ffmpeg (from imageio-ffmpeg) and the Homebrew rubberband, relinked to `Resources/lib` (libsamplerate, plus the soundfile wheel's libsndfile) and ad-hoc re-signed.
+  - The launcher sets PATH, PYTORCH_ENABLE_MPS_FALLBACK and SSL_CERT_FILE.
+- `tools/make_release.sh` scrubs the build prefixes in the bundled Python (same length; Mach-O files re-signed). It runs the full leak scan on both the staged app and the unpacked zip, then builds the zip (513 MB) and dmg (558 MB).
+- Checks: from a fake HOME with PATH=/usr/bin:/bin, a Demucs run and Change Pitch both exit 0, and a 12 s GUI launch shows no traceback. MPS is available in the bundled Python, and both leak scans are clean.
+- Quirks:
+  - uvr6.platform searches /opt/homebrew/bin before PATH, so on Macs with Homebrew rubberband that copy wins (harmless).
+  - The scrubbed console scripts in python/bin don't run (as in v1); python3.11 itself is fine.
+- Released as v2.0.0 (tag on remix-6), with v1.0.0 kept.
