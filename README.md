@@ -1,16 +1,26 @@
 # UVR Remix
 
-A friendlier Mac front end for [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) 6. The separation engine is UVR's own (in `uvr6/`, kept as upstream ships it); this fork adds a new interface on top of it.
+A Mac port of [Ultimate Vocal Remover 6](https://github.com/Anjok07/ultimatevocalremovergui) with a new skin on top for ease of use. It adds a better model browser, song recognition, skins and presets, and runs on the Apple GPU. The separation engine is UVR 6's own, kept as upstream ships it.
 
 <img src="gui_web/logo.png" width="96" />
 
-- One window, no extra Dock icons. Separations run in the background on the Apple GPU.
-- A sortable, filterable model browser with benchmark scores, including UVR 6's Roformer, MDX23C and SCNet models, plus install from Hugging Face.
-- A Finished Results player for your stems, with volume, pan, mute and solo per stem. Practice lets you loop A/B and change the key ±12 semitones; Export Mix saves what you hear.
-- An ensemble builder with per-model weights.
-- A Tools tab with all 14 UVR 6 Audio Tools: Change Pitch, Time Stretch, Key & Tempo Match, Matchering, Audio to MIDI, Apollo Restore, denoise, upscaling, MedleyVox and more.
-- Song cards that show title, artist, album and cover art for the files you add. Your music files are never modified.
-- Output goes to `<output folder>/<Artist - Title>/<Model>/`.
+✅ Added in UVR Remix · 🆕 New in UVR 6
+
+**Added in UVR Remix**
+- ✅ **Native on Apple Silicon.** Separations and Audio Tools run on the Apple GPU.
+- ✅ **A better model browser.** Sort and filter every model, with benchmark scores (median SDR) so you can compare quality before you download.
+- ✅ **Skins,** including one that matches your Ableton Live theme.
+- ✅ **Song cards.** Title, artist, album and cover art for every file you add, from its tags or Shazam. Your music files are never modified.
+- ✅ **Organized output.** Stems land in `<output folder>/<Artist - Title>/<Model>/`.
+- ✅ **Saved presets,** with your last settings restored at launch.
+
+**From the UVR 6 update**
+- 🆕 **Tools tab.** All 14 Audio Tools: Change Pitch, Time Stretch, Key & Tempo Match, Audio to MIDI, Matchering, Apollo Restore, denoise, upscaling, AutoMashup, Separate Voices and more.
+- 🆕 **Finished Results.** Play your stems with volume, pan, mute and solo per stem, then Export Mix to save what you hear.
+- 🆕 **Practice mode.** Loop a section and change the key ±12 semitones.
+- 🆕 **New model families.** BS-Roformer, Mel-Band Roformer, SCNet, Bandit, MDX23C and Apollo, alongside VR, MDX-Net and Demucs.
+- 🆕 **Ensemble with model weights.** Blend several models and let one count more than the others.
+- 🆕 **Install from Hugging Face.** Paste a model link to add it.
 
 ## Download (macOS, Apple Silicon)
 
