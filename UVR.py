@@ -1,3 +1,4 @@
+import os; os.environ.setdefault('PYTORCH_ENABLE_MPS_FALLBACK', '1')  # fork: let ops the Apple GPU lacks run on CPU
 # GUI modules
 import time
 #start_time = time.time()
@@ -8,6 +9,7 @@ import json
 import librosa
 import math
 import natsort
+from song_id import song_name, safe
 import os
 import pickle
 import psutil
@@ -78,6 +80,31 @@ else:
     BASE_PATH = os.path.dirname(os.path.abspath(__file__))
 
 os.chdir(BASE_PATH)  # Change the current working directory to the base path
+
+# --- fork: model labels (median SDR from python-audio-separator benchmarks; refresh via tools/build_model_scores.py) ---
+LABEL_SEP = '   ·   '
+with open(os.path.join(BASE_PATH, 'gui_data', 'model_scores.json')) as _f:
+    MODEL_SCORES = json.load(_f)
+_STEM_ORDER = ['vocals', 'instrumental', 'drums', 'bass', 'other', 'guitar', 'piano']
+_STEM_ABBR = {'vocals': 'Vox', 'instrumental': 'Inst'}
+_PURPOSE = [('denoise', 'Noise removal'), ('noise', 'Noise removal'), ('crowd', 'Crowd removal'), ('echo', 'De-echo'),
+            ('reverb', 'De-reverb'), ('kara', 'Karaoke: lead vs backing vox'), ('bve', 'Backing vocals')]
+
+def model_labels(raw_names):
+    """{raw model name: 'Vox 10.6 | Inst 15.8'} - SDR scores, higher is better, ★ = best of the listed models."""
+    scores = {n: MODEL_SCORES.get(os.path.splitext(n)[0]) or {} for n in raw_names}
+    best = {}
+    for sc in scores.values():
+        for stem, v in sc.items():
+            best[stem] = max(best.get(stem, v), v)
+    labels = {}
+    for n, sc in scores.items():
+        if sc:
+            stems = sorted(sc, key=lambda x: _STEM_ORDER.index(x) if x in _STEM_ORDER else 99)
+            labels[n] = ' | '.join(f"{'★' if sc[x] == best[x] else ''}{_STEM_ABBR.get(x, x.title())} {sc[x]}" for x in stems)
+        else:
+            labels[n] = next((p for k, p in _PURPOSE if k in n.lower()), '')
+    return labels
 
 SPLASH_DOC = os.path.join(BASE_PATH, 'tmp', 'splash.txt')
 
@@ -217,11 +244,12 @@ debugger = []
 
 #--Constants--
 #Models
-MODELS_DIR = os.path.join(BASE_PATH, 'models')
+MODELS_DIR = os.environ.get('UVR_MODELS_DIR') or os.path.join(BASE_PATH, 'models')  # the app sets this to Application Support
 VR_MODELS_DIR = os.path.join(MODELS_DIR, 'VR_Models')
 MDX_MODELS_DIR = os.path.join(MODELS_DIR, 'MDX_Net_Models')
 DEMUCS_MODELS_DIR = os.path.join(MODELS_DIR, 'Demucs_Models')
 DEMUCS_NEWER_REPO_DIR = os.path.join(DEMUCS_MODELS_DIR, 'v3_v4_repo')
+for _d in (VR_MODELS_DIR, MDX_MODELS_DIR, DEMUCS_NEWER_REPO_DIR): os.makedirs(_d, exist_ok=True)  # fresh installs start with an empty models folder
 MDX_MIXER_PATH = os.path.join(BASE_PATH, 'lib_v5', 'mixer.ckpt')
 
 #Cache & Parameters
@@ -1205,7 +1233,10 @@ class ComboBoxMenu(ttk.Combobox):
 
     def command(self, command):
         if not self.bind('<<ComboboxSelected>>'):
-            self.bind('<<ComboboxSelected>>', command)
+            def strip_label(e):  # fork: dropdown shows "Model · scores"; keep only the model name
+                self.set(self.get().split(LABEL_SEP)[0])
+                return command(e)
+            self.bind('<<ComboboxSelected>>', strip_label)
 
     def focusin(self, e):
         self.selection_clear()
@@ -5613,14 +5644,17 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
             current_selection = option_menu.get()
             option_list = [fix_name(file_name, name_mapper) for file_name in model_list] if name_mapper else model_list
             sorted_options = natsort.natsorted(option_list)
-            option_list_option_menu = sorted_options + [OPT_SEPARATOR, DOWNLOAD_MORE] if self.is_online else sorted_options
+            raw_labels = model_labels(model_list)
+            display_labels = {(fix_name(f, name_mapper) if name_mapper else f): raw_labels[f] for f in model_list}
+            labeled_options = [f"{o}{LABEL_SEP}{display_labels[o]}" if display_labels.get(o) else o for o in sorted_options]
+            option_list_option_menu = labeled_options + [OPT_SEPARATOR, DOWNLOAD_MORE] if self.is_online else labeled_options
             
             if not option_list and self.is_online:
                 option_list_option_menu = [option for option in option_list_option_menu if option != OPT_SEPARATOR]
             
             option_menu['values'] = option_list_option_menu
             option_menu.set(current_selection)
-            option_menu.update_dropdown_size(option_list, model_type)
+            option_menu.update_dropdown_size(labeled_options, model_type)
             
             if self.is_root_defined_var.get() and model_type == MDX_ARCH_TYPE and self.chosen_process_method_var.get() == MDX_ARCH_TYPE:
                 self.selection_action_models_sub(current_selection, model_type, option_var)
@@ -6582,6 +6616,8 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                 base_text = self.process_get_baseText(total_files=inputPath_total_len, file_num=file_num)
 
                 if self.verify_audio(audio_file):
+                    song = song_name(audio_file)  # fork: every output goes to <export>/<Artist - Title>/<model>/
+                    self.command_Text.write(f'Song: {song}\n')
                     audio_file = self.create_sample(audio_file) if is_model_sample_mode else audio_file
                     self.command_Text.write(f'{NEW_LINE if not file_num ==1 else NO_LINE}{base_text}"{os.path.basename(audio_file)}\".{NEW_LINES}')
                     is_verified_audio = True
@@ -6604,15 +6640,15 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                     set_progress_bar = lambda step, inference_iterations=0:self.process_update_progress(total_files=inputPath_total_len, step=(step + (inference_iterations)))
                     write_to_console = lambda progress_text, base_text=base_text:self.command_Text.write(base_text + progress_text)
 
-                    audio_file_base = f"{file_num}_{os.path.splitext(os.path.basename(audio_file))[0]}"
+                    audio_file_base = song
                     audio_file_base = audio_file_base if not self.is_testing_audio_var.get() or is_ensemble else f"{round(time.time())}_{audio_file_base}"
                     audio_file_base = audio_file_base if not is_ensemble else f"{audio_file_base}_{current_model.model_basename}"
                     if not is_ensemble:
                         audio_file_base = audio_file_base if not self.is_add_model_name_var.get() else f"{audio_file_base}_{current_model.model_basename}"
 
-                    if self.is_create_model_folder_var.get() and not is_ensemble:
-                        export_path = os.path.join(Path(self.export_path_var.get()), current_model.model_basename, os.path.splitext(os.path.basename(audio_file))[0])
-                        if not os.path.isdir(export_path):os.makedirs(export_path) 
+                    if not is_ensemble:
+                        export_path = os.path.join(self.export_path_var.get(), song, current_model.model_basename)
+                        os.makedirs(export_path, exist_ok=True)
 
                     process_data = {
                                     'model_data': current_model, 
@@ -6641,7 +6677,8 @@ class MainWindow(TkinterDnD.Tk if is_dnd_compatible else tk.Tk):
                         self.command_Text.write('\n')
 
                 if is_ensemble:
-                    
+                    ensemble.main_export_path = os.path.join(self.export_path_var.get(), song, safe(f"Ensemble - {self.chosen_ensemble_var.get() if self.chosen_ensemble_var.get() != CHOOSE_ENSEMBLE_OPTION else 'Custom'}"))
+                    os.makedirs(ensemble.main_export_path, exist_ok=True)
                     audio_file_base = audio_file_base.replace(f"_{current_model.model_basename}","")
                     self.command_Text.write(base_text + ENSEMBLING_OUTPUTS)
                     

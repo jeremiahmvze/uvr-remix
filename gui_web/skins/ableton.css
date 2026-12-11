@@ -1,0 +1,9 @@
+/* generated from Default Dark Neutral Medium.ask */
+:root{color-scheme:dark;
+--bg:#2a2a2a;--w1:#ffad56;--w2:#03c3d5;--w3:#3c6ab6;--wash:.16;
+--glass:color-mix(in srgb,#363636 72%,transparent);--glass2:color-mix(in srgb,#1e1e1e 70%,transparent);
+--edge:rgba(255,255,255,.10);--hi:rgba(255,255,255,.06);--line:#464646;
+--ink:#b5b5b5;--mute:#757575;
+--accent:#ffad56;--on-accent:#070707;
+--vox:#ffad56;--inst:#03c3d5;--drm:#00d38d;--bass:#3c6ab6;--oth:#e76942;
+--shadow:rgba(0,0,0,.35);--radius:8px;}

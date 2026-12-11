@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>UVR Remix</title>
+<link id="skin" rel="stylesheet" href="skins/tomato.css">
+<link rel="stylesheet" href="app.css">
+</head><body>
+<div class="wash"><i></i><i></i><i></i></div>
+<div id="app">
+ <header class="top">
+  <div class="logo"><img src="logo.png" alt="">UVR <b>Remix</b></div>
+  <nav class="tabs glass" id="tabs">
+   <button data-v="sep" class="on">Separate</button><button data-v="models">Models</button><button data-v="settings">Settings</button>
+  </nav>
+  <div class="sp"></div><span class="meta" id="meta"></span>
+ </header>
+
+ <section class="view on" id="v-sep">
+  <div class="presets">
+   <span class="lbl">PRESETS</span><span id="presets" class="row" style="gap:8px;flex-wrap:wrap"></span>
+   <span class="sp"></span>
+   <span id="save-as-box" class="row" style="display:none;gap:6px"><input class="txt" id="preset-name" placeholder="Preset name"><button class="chip on" id="preset-save">Save</button><button class="chip ghost" id="preset-cancel">Cancel</button></span>
+   <button class="chip ghost" id="save-as">＋ Save as…</button>
+   <button class="chip ghost" id="overwrite" disabled>↻ Overwrite</button>
+  </div>
+  <div class="grid">
+   <div class="card glass">
+    <div class="row"><h3 id="in-title" style="margin:0">Input</h3><span class="sp"></span><button class="chip small" id="add">＋ Add files</button><button class="chip small ghost" id="clear">Clear</button></div>
+    <div class="drop mt" id="drop" style="margin-top:10px"></div>
+    <h3 class="mt">Output</h3>
+    <div class="row"><div class="out inner" id="export" title=""></div><button class="chip" id="export-btn">Change</button></div>
+    <small style="margin-top:6px">Saved as &lt;Artist - Title&gt; / &lt;model&gt; / &lt;Artist - Title&gt;_(Stem)</small>
+    <div class="toggles" style="margin-top:12px">
+     <div class="seg inner" id="fmt"></div>
+     <div class="tg inner" data-pref="openWhenDone">Open folder when done <span class="sw"></span></div>
+    </div>
+   </div>
+   <div class="card glass">
+    <h3>Model</h3>
+    <div class="model inner" id="model"></div>
+    <h3 class="mt">Stems to save</h3>
+    <div class="seg inner" id="stems"></div>
+    <h3 class="mt">Quick options</h3>
+    <div class="toggles">
+     <div class="tg inner" data-key="is_gpu_conversion">Apple GPU <span class="sw"></span></div>
+     <div class="tg inner" data-key="model_sample_mode"><span>Sample mode <small id="sample-len"></small></span><span class="sw"></span></div>
+    </div>
+    <div class="go">
+     <button class="start btn-accent" id="start">▶ START</button>
+     <div class="prog"><span class="track"><em id="bar" style="width:0"></em></span><small id="status">Ready</small></div>
+    </div>
+    <div class="results" id="results"></div>
+   </div>
+  </div>
+ </section>
+
+ <section class="view" id="v-models">
+  <div class="mp">
+   <div class="side glass" id="filters"></div>
+   <div class="list">
+    <div class="rank" id="rank"></div>
+    <div class="winner glass" id="winner"></div>
+    <input class="search txt" id="search" placeholder="⌕ Search models…">
+    <div class="tablewrap glass"><table id="table"></table></div>
+   </div>
+   <div class="detail glass" id="detail"></div>
+  </div>
+ </section>
+
+ <section class="view" id="v-settings">
+  <div class="settings">
+   <div class="card glass">
+    <h3>Skin</h3>
+    <div class="skins" id="skins"></div>
+    <h3 class="mt">Ableton theme</h3>
+    <p class="help">The Ableton skin is built from a Live theme file, so it matches your DAW. Pick the theme you use in Live (Settings › Theme &amp; Colors).</p>
+    <select id="live-theme"></select>
+    <p class="help">Make your own skin: copy a file in gui_web/skins/, change the colours, restart.</p>
+   </div>
+   <div class="card glass">
+    <h3>Presets</h3>
+    <div class="list-plain" id="preset-list"></div>
+    <p class="help">Presets are saved in gui_data/saved_settings/. The last-used settings always load at launch.</p>
+   </div>
+   <div class="card glass">
+    <h3>Benchmark data</h3>
+    <p class="help">Scores: median SDR per stem from python-audio-separator's benchmark (MUSDB18-HQ). Only models this app can download are listed and ranked.</p>
+   </div>
+  </div>
+ </section>
+</div>
+<script src="app.js"></script>
+</body></html>

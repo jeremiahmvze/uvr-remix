@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>UVR redesign — mockup v3</title>
+<style>
+/* One accent per palette; everything else neutral. Stem colours are a matched set. */
+body.p1{--bg:#F3F1EC;--card:#FFFFFF;--soft:#F6F4F0;--line:#E6E2DA;--ink:#22211F;--mute:#8A857C;--accent:#E4572E;--tint:#FBE6DF;--vox:#E4572E;--inst:#4C7A9E;--drm:#C9A24A;--bass:#7D8A6A}
+body.p2{--bg:#EDF2EF;--card:#FFFFFF;--soft:#F3F7F5;--line:#DCE5E0;--ink:#1D2622;--mute:#7E8B85;--accent:#2E8B6E;--tint:#DCEFE7;--vox:#2E8B6E;--inst:#5B7DB1;--drm:#D49A3A;--bass:#9C7BB5}
+body.p3{--bg:#EEEFF5;--card:#FFFFFF;--soft:#F4F5FA;--line:#DFE1EC;--ink:#1F2130;--mute:#80849A;--accent:#4F5BD5;--tint:#E3E5FA;--vox:#4F5BD5;--inst:#E0876A;--drm:#3FA7A0;--bass:#B58AC9}
+*{box-sizing:border-box}
+body{margin:0;background:#D9D9D6;font:14px/1.4 -apple-system,"SF Pro Text","Inter",Helvetica,sans-serif;color:var(--ink);padding:28px;display:flex;flex-direction:column;gap:36px;align-items:center}
+.pick{display:flex;gap:8px;align-items:center;font-weight:600;color:#444}
+.pick button{font:inherit;border:2px solid #bbb;background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+.pick button.on{border-color:#222}
+.cap{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#555;margin:0 0 -24px;width:1180px}
+.win{width:1180px;background:var(--bg);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.16);overflow:hidden}
+.titlebar{height:34px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line)}
+.titlebar i{width:12px;height:12px;border-radius:50%;background:#D5D3CE}
+.top{display:flex;align-items:center;gap:18px;padding:18px 26px}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.02em}.logo b{color:var(--accent)}
+.tabs{display:flex;gap:4px;background:var(--line);border-radius:10px;padding:4px}
+.tabs span{padding:6px 14px;border-radius:7px;font-weight:600;color:var(--mute)}.tabs .on{background:var(--card);color:var(--ink)}
+.sp{flex:1}.meta{color:var(--mute);font-size:12px}
+.presets{display:flex;gap:8px;align-items:center;padding:0 26px 18px}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--mute);margin-right:4px}
+.chip{border-radius:999px;padding:7px 14px;font-weight:650;background:var(--card);border:1.5px solid var(--line);color:var(--ink)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip.ghost{background:transparent}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;padding:0 26px 26px}
+.card{background:var(--card);border-radius:14px;padding:18px;border:1px solid var(--line)}
+h3,h4{margin:0 0 12px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.drop{border:1.5px dashed var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.file{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:9px;padding:8px 10px}
+.file .dot{width:28px;height:28px;border-radius:7px;background:var(--tint);color:var(--accent);display:grid;place-items:center;font-weight:800}
+small{color:var(--mute)}
+.row{display:flex;gap:10px;align-items:center}
+.out{font-family:"SF Mono",Menlo,monospace;font-size:12px;background:var(--soft);border-radius:8px;padding:8px 10px;flex:1}
+.model{display:flex;gap:14px;align-items:center;padding:12px;border-radius:12px;background:var(--soft)}
+.badge{font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:5px;text-transform:uppercase;background:var(--line);color:var(--ink)}
+.badge.a{background:var(--tint);color:var(--accent)}
+.mname{font-weight:700;font-size:15px;margin-top:6px}
+a{color:var(--accent);font-weight:700;text-decoration:none}
+.bars{display:flex;flex-direction:column;gap:4px;min-width:200px}
+.bar{display:grid;grid-template-columns:60px 1fr 34px;gap:8px;align-items:center;font-size:12px}
+.track{display:block;height:8px;border-radius:4px;background:var(--line);position:relative}
+.track em{position:absolute;inset:0 auto 0 0;border-radius:4px}
+.vox{background:var(--vox)}.inst{background:var(--inst)}
+.toggles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tg{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;background:var(--soft);font-weight:600}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative}.sw::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--accent)}.sw.on::after{left:16px}
+.seg{display:flex;background:var(--line);border-radius:8px;padding:3px}.seg span{flex:1;text-align:center;padding:5px 0;border-radius:6px;font-weight:650;font-size:12px;color:var(--mute)}.seg .on{background:var(--card);color:var(--ink)}
+.go{display:flex;gap:14px;align-items:center;margin-top:16px}
+.start{background:var(--accent);color:#fff;font-weight:800;font-size:17px;border-radius:12px;padding:14px 34px}
+.prog{flex:1}.prog .track{height:10px}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+.mt{margin-top:16px}
+.mp{display:grid;grid-template-columns:200px 1fr 330px;border-top:1px solid var(--line);min-height:600px}
+.side{padding:18px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:16px}
+.side h4{margin-bottom:6px}
+.side label{display:flex;align-items:center;gap:8px;padding:4px 0;font-weight:550}
+.side label i{width:14px;height:14px;border-radius:4px;border:1.5px solid var(--mute)}.side label i.x{background:var(--accent);border-color:var(--accent)}
+.list{padding:18px}
+.rank{display:flex;gap:6px;margin-bottom:12px}
+.search{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--mute);margin-bottom:12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);text-align:left;padding:9px 10px;background:var(--soft)}
+td{padding:9px 10px;border-top:1px solid var(--line)}
+tr.sel td{background:var(--tint)}
+.n{font-weight:800;color:var(--mute);width:26px}
+.stem{display:inline-block;font-size:11px;font-weight:700;padding:2px 6px;border-radius:5px;margin-right:3px;background:var(--soft);border:1px solid var(--line)}
+.mini{display:inline-block;width:70px;margin-right:6px;vertical-align:middle;height:7px}
+.dl{font-weight:700;font-size:12px;padding:5px 10px;border-radius:7px;border:1.5px solid var(--ink);display:inline-block}
+.ok{color:var(--accent);font-weight:800;font-size:12px}
+.detail{border-left:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px;background:var(--soft)}
+.detail h2{margin:0;font-size:19px}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:4px 10px;font-size:12.5px}.kv b{color:var(--mute);font-weight:600}
+.src{font-size:12.5px;line-height:1.5;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.metrics div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 0;font-size:11px;color:var(--mute)}.metrics strong{display:block;font-size:15px;color:var(--ink)}
+.use{background:var(--ink);color:#fff;border-radius:10px;padding:11px;text-align:center;font-weight:800}
+
+/* ---- v3 glass layer: soft colour wash behind frosted panels ---- */
+.win{background:
+  radial-gradient(520px 380px at 8% 0%, color-mix(in srgb,var(--accent) 38%,transparent), transparent 70%),
+  radial-gradient(520px 420px at 95% 25%, color-mix(in srgb,var(--inst) 34%,transparent), transparent 70%),
+  radial-gradient(600px 380px at 45% 105%, color-mix(in srgb,var(--drm) 30%,transparent), transparent 70%),
+  var(--bg)}
+.card,.side,.detail,table,.search,.src,.metrics div,.tabs,.seg,.chip:not(.on),.titlebar{
+  background:rgba(255,255,255,.42);-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%);
+  border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 24px rgba(30,30,60,.07)}
+.titlebar{box-shadow:none;border-width:0 0 1px}
+.side,.detail{box-shadow:none;border-width:0 1px;border-color:rgba(255,255,255,.6)}
+.mp{border-top-color:rgba(255,255,255,.6)}
+.file,.tg,.model,.out,.drop{background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.65)}
+.drop{border-style:dashed;border-color:rgba(255,255,255,.95)}
+.tabs .on,.seg .on{background:rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(30,30,60,.08)}
+th{background:rgba(255,255,255,.35)}td{border-top-color:rgba(30,30,60,.06)}
+tr.sel td{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.track,.sw{background:rgba(30,30,60,.09)}
+.start,.chip.on,.sw.on{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 72%,white),var(--accent));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px color-mix(in srgb,var(--accent) 35%,transparent);border-color:transparent}
+.badge{background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.8)}
+.badge.a{background:color-mix(in srgb,var(--accent) 16%,rgba(255,255,255,.5))}
+.stem{background:rgba(255,255,255,.5);border-color:rgba(255,255,255,.8)}
+.use{background:rgba(25,25,35,.82);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+</style></head><body class="p1">
+
+<div class="pick">Palette:
+ <button class="on" onclick="pal('p1',this)">A · Paper &amp; Tomato</button>
+ <button onclick="pal('p2',this)">B · Sage</button>
+ <button onclick="pal('p3',this)">C · Periwinkle</button>
+</div>
+
+<div class="cap">① Main screen</div>
+<div class="win">
+ <div class="titlebar"><i></i><i></i><i></i></div>
+ <div class="top"><div class="logo">UVR<b>.</b></div>
+  <div class="tabs"><span class="on">Separate</span><span>Models</span><span>Settings</span></div>
+  <div class="sp"></div><span class="meta">Apple GPU · torch 2.2.2</span></div>
+ <div class="presets"><span class="lbl">PRESETS</span>
+  <span class="chip on">Clean Vocals</span><span class="chip">Instrumental</span><span class="chip">4-Stem Demucs</span><span class="chip">Karaoke + BV</span><span class="chip">De-Reverb Vox</span>
+  <span class="sp"></span><span class="chip ghost">＋ Save as…</span><span class="chip ghost">↻ Overwrite “Clean Vocals”</span></div>
+ <div class="grid">
+  <div class="card">
+   <h3>Input · 3 files</h3>
+   <div class="drop">
+    <div class="file"><span class="dot">♪</span><div><b>Erykah Badu – On &amp; On</b><br><small>on_and_on.m4a · 3:46</small></div></div>
+    <div class="file"><span class="dot">♪</span><div><b>D'Angelo – Untitled</b><br><small>untitled.flac · 7:10</small></div></div>
+    <div class="file"><span class="dot">♪</span><div><b>Track 07</b><br><small>track07.wav · 2:58 · will ID via Shazam</small></div></div>
+    <div style="text-align:center"><small>Drop audio here or click to add</small></div>
+   </div>
+   <h3 class="mt">Output</h3>
+   <div class="row"><div class="out">~/Apple Music/_UVR Seperations/&lt;Artist - Title&gt;/&lt;model&gt;/</div><span class="chip">Change</span></div>
+   <div class="toggles" style="margin-top:12px"><div class="seg"><span class="on">WAV</span><span>FLAC</span><span>MP3</span></div><div class="tg">Open folder when done <span class="sw on"></span></div></div>
+  </div>
+  <div class="card">
+   <h3>Model</h3>
+   <div class="model"><div style="flex:1"><span class="badge">Roformer</span> <span class="badge a">Separation</span>
+     <div class="mname">BS-Roformer ep 368 · SDR 12.96</div><small>vocals / instrumental · installed · <a>change ▾</a></small></div>
+    <div class="bars">
+     <div class="bar">Vocals<span class="track"><em class="vox" style="width:76%"></em></span><b>12.1</b></div>
+     <div class="bar">Inst<span class="track"><em class="inst" style="width:90%"></em></span><b>16.3</b></div></div></div>
+   <h3 class="mt">Stems to save</h3>
+   <div class="toggles"><div class="tg">Vocals <span class="sw on"></span></div><div class="tg">Instrumental <span class="sw on"></span></div></div>
+   <h3 class="mt">Quick options</h3>
+   <div class="toggles"><div class="tg">GPU <span class="sw on"></span></div><div class="tg">Sample mode (30 s) <span class="sw"></span></div><div class="tg">Then de-reverb vocals <span class="sw"></span></div><div class="tg">Advanced… <small>›</small></div></div>
+   <div class="go"><div class="start">▶ START</div><div class="prog"><span class="track"><em style="width:62%;background:var(--accent)"></em></span><small>2 / 3 · D'Angelo – Untitled · 62 %</small></div></div>
+   <div class="note">Last-used settings load at launch. Editing anything after picking a preset marks it “modified” until you save or overwrite.</div>
+  </div>
+ </div>
+</div>
+
+<div class="cap">② Models</div>
+<div class="win">
+ <div class="titlebar"><i></i><i></i><i></i></div>
+ <div class="top"><div class="logo">UVR<b>.</b></div>
+  <div class="tabs"><span>Separate</span><span class="on">Models</span><span>Settings</span></div>
+  <div class="sp"></div><span class="meta">Scores: audio-separator (MUSDB18-HQ) · MVSEP top picks cached · ↻</span></div>
+ <div class="mp">
+  <div class="side">
+   <div><h4>Show</h4><label><i class="x"></i>Installed</label><label><i class="x"></i>Downloadable</label></div>
+   <div><h4>Kind</h4><label><i class="x"></i>Separation</label><label><i></i>Utility</label><small style="padding-left:22px;display:block">de-reverb · de-noise · crowd · karaoke/BV · drum-sep</small></div>
+   <div><h4>Architecture</h4><label><i class="x"></i>Roformer</label><label><i class="x"></i>MDX-Net / MDX23C</label><label><i class="x"></i>Demucs</label><label><i class="x"></i>VR</label></div>
+   <div><h4>Stem</h4><label><i class="x"></i>Vocals</label><label><i class="x"></i>Instrumental</label><label><i></i>Drums</label><label><i></i>Bass</label><label><i></i>Other / Guitar / Piano</label></div>
+  </div>
+  <div class="list">
+   <div class="rank"><span class="chip on">Rank by Vocals</span><span class="chip">Instrumental</span><span class="chip">Drums</span><span class="chip">Bass</span><span class="chip">Speed</span></div>
+   <div class="search">⌕ Search 214 models…</div>
+   <table>
+    <tr><th>#</th><th>Model</th><th>Kind</th><th>Stems</th><th>Vocals SDR</th><th>Inst SDR</th><th></th></tr>
+    <tr class="sel"><td class="n">1</td><td><b>BS-Roformer ep 368</b><br><span class="badge">Roformer</span></td><td>Separation</td><td><span class="stem">Vox</span><span class="stem">Inst</span></td><td><span class="track mini"><em class="vox" style="width:76%"></em></span>12.1</td><td><span class="track mini"><em class="inst" style="width:90%"></em></span>16.3</td><td class="ok">✓ installed</td></tr>
+    <tr><td class="n">2</td><td><b>BS-Roformer ep 317</b><br><span class="badge">Roformer</span></td><td>Separation</td><td><span class="stem">Vox</span><span class="stem">Inst</span></td><td><span class="track mini"><em class="vox" style="width:74%"></em></span>11.8</td><td><span class="track mini"><em class="inst" style="width:91%"></em></span>16.5</td><td><span class="dl">↓ 610 MB</span></td></tr>
+    <tr><td class="n">3</td><td><b>MelBand InstVoc Duality v1</b><br><span class="badge">Roformer</span></td><td>Separation</td><td><span class="stem">Vox</span><span class="stem">Inst</span></td><td><span class="track mini"><em class="vox" style="width:69%"></em></span>11.0</td><td><span class="track mini"><em class="inst" style="width:89%"></em></span>16.1</td><td><span class="dl">↓ 870 MB</span></td></tr>
+    <tr><td class="n">4</td><td><b>htdemucs_ft</b><br><span class="badge">Demucs</span></td><td>Separation</td><td><span class="stem">Vox</span><span class="stem">Drm</span><span class="stem">Bass</span><span class="stem">Oth</span></td><td><span class="track mini"><em class="vox" style="width:68%"></em></span>10.8</td><td><small>—</small></td><td class="ok">✓ installed</td></tr>
+    <tr><td class="n">5</td><td><b>MDX23C InstVoc HQ</b><br><span class="badge">MDX23C</span></td><td>Separation</td><td><span class="stem">Vox</span><span class="stem">Inst</span></td><td><span class="track mini"><em class="vox" style="width:66%"></em></span>10.6</td><td><span class="track mini"><em class="inst" style="width:87%"></em></span>15.8</td><td class="ok">✓ installed</td></tr>
+    <tr><td class="n">6</td><td><b>UVR-MDX-NET Voc FT</b><br><span class="badge">MDX-Net</span></td><td>Separation</td><td><span class="stem">Vox</span><span class="stem">Inst</span></td><td><span class="track mini"><em class="vox" style="width:64%"></em></span>10.2</td><td><span class="track mini"><em class="inst" style="width:85%"></em></span>15.4</td><td><span class="dl">↓ 64 MB</span></td></tr>
+    <tr><td class="n">–</td><td><b>UVR-MDX-NET Crowd HQ 1</b><br><span class="badge">MDX-Net</span></td><td><span class="badge a">Utility</span> crowd</td><td><span class="stem">Crowd</span><span class="stem">No crowd</span></td><td colspan="2"><small>no public benchmark · see model card</small></td><td class="ok">✓ installed</td></tr>
+   </table>
+  </div>
+  <div class="detail">
+   <span><span class="badge">Roformer</span> <span class="badge a">Separation</span></span>
+   <h2>BS-Roformer ep 368 · SDR 12.96</h2>
+   <div class="kv"><b>File</b><span>model_bs_roformer_ep_368_sdr_12.9628.ckpt</span><b>Stems</b><span>vocals, instrumental</span><b>Size</b><span>610 MB · Apple GPU ok</span><b>Speed</b><span>~38 s per min of audio</span><b>Author</b><span>viperx</span></div>
+   <h4 style="margin:4px 0 0">Benchmark · median SDR (dB)</h4>
+   <div class="metrics"><div><strong>12.1</strong>Vox SDR</div><div><strong>16.3</strong>Inst SDR</div><div><strong>#1</strong>vox rank</div><div><strong>#3</strong>inst rank</div></div>
+   <div class="src"><b>From the model card</b><br>Short summary pulled from the source README / Hugging Face card, with a link back. <a>Open source page ↗</a></div>
+   <div class="use">Use this model</div>
+  </div>
+ </div>
+</div>
+<p style="color:#555;font-size:12px;width:1180px">Mockup v3: frosted-glass panels over a soft colour wash (v2 changes kept: one accent colour per palette, neutral preset chips (selected = filled), tinted badges instead of loud fills, a matched stem-colour set). SDR numbers are real (model_scores.json); sizes, speed and ranks are placeholders.</p>
+<script>function pal(p,b){document.body.className=p;document.querySelectorAll('.pick button').forEach(x=>x.classList.toggle('on',x===b))}</script>
+</body></html>

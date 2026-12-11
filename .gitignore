@@ -1,0 +1,17 @@
+.venv/
+data.pkl
+models/**/*.pth
+models/**/*.onnx
+models/**/*.ckpt
+models/**/*.th
+dist/
+data.pkl.*
+__pycache__/
+gui_data/web_prefs.json
+gui_data/web_cache/
+gui_data/saved_settings/*.json
+gui_data/saved_ensembles/*.json
+ensemble_temps/
+temp_sample_clips/
+* 2.*
+.venv

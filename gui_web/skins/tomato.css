@@ -1,0 +1,2 @@
+/* Skin: Paper & Tomato (light glass). Skins are plain CSS variable sets; copy one to make your own. */
+:root{color-scheme:light;--bg:#F3F1EC;--ink:#22211F;--mute:#8A857C;--accent:#E4572E;--w1:#E4572E;--w2:#4C7A9E;--w3:#C9A24A;--vox:#E4572E;--inst:#4C7A9E;--drm:#C9A24A;--bass:#7D8A6A;--oth:#9A7FB8;--glass:rgba(255,255,255,.46);--glass2:rgba(255,255,255,.40);--edge:rgba(255,255,255,.78);--hi:rgba(255,255,255,.92);--line:rgba(30,30,60,.09);--wash:.42;--shadow:rgba(30,30,60,.08);--radius:14px;--on-accent:#fff;}

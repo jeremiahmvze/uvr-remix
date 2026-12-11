@@ -1,3 +1,54 @@
+# UVR Remix
+
+A friendlier Mac front end for [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) v5.6. The separation engine is UVR's own; this fork adds a new interface on top of it.
+
+<img src="gui_web/logo.png" width="96" />
+
+- One window, no extra Dock icons. Separations run in the background.
+- A sortable, filterable model browser with benchmark scores (median SDR from python-audio-separator's MUSDB18-HQ results). Only models the app can actually download are listed.
+- Saved presets, and your last settings restored at launch.
+- Song cards that show title, artist, album and cover art for the files you add. Your music files are never modified.
+- Output goes to `<output folder>/<Artist - Title>/<Model>/`.
+
+## Download (macOS, Apple Silicon)
+
+Grab the latest `.dmg` or `.zip` from [Releases](../../releases), then drag **UVR Remix** into Applications. Models aren't bundled: pick one in the app and it downloads to `~/Library/Application Support/UVR Remix/models`.
+
+**The app isn't signed by an Apple-registered developer**, so macOS blocks it the first time. To open it anyway:
+
+1. Open UVR Remix once and dismiss the warning.
+2. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+Or run this in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/UVR Remix.app"
+```
+
+Intel Macs and Windows aren't supported by this fork. Use [upstream UVR](https://github.com/Anjok07/ultimatevocalremovergui/releases) instead.
+
+## Song identification
+
+Titles and cover art come from each file's own tags. Only when a file has no title tag, the app sends a short audio fingerprint to Shazam through [shazamio](https://github.com/shazamio/ShazamIO), an unofficial client. If nothing matches, the card stays blank.
+
+## Running from source
+
+```bash
+conda create -y -p ./.venv python=3.10 tk
+./.venv/bin/pip install -r requirements-mac.txt
+./run_uvr.command
+```
+
+`tools/package_app.sh` builds `/Applications/UVR Remix.app`, and `tools/make_release.sh` builds the release `.zip` and `.dmg`.
+
+## Credits and license
+
+All separation code, models and the original app are by the UVR team: [Anjok07](https://github.com/anjok07), [aufr33](https://github.com/aufr33) and the contributors credited below. UVR's code is MIT-licensed, and so is this fork ([LICENSE](LICENSE)). The models belong to their respective authors.
+
+---
+
+*The original Ultimate Vocal Remover README follows.*
+
 - **DEVELOPMENT UPDATE - October 6th, 2026:**
     - Please see the following issue for the latest UVR development update! - [Issue 2399](https://github.com/Anjok07/ultimatevocalremovergui/issues/2399)
 
