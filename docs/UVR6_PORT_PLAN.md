@@ -144,3 +144,14 @@ with Web Audio in the page:
 - Export Mix is a numpy float32 WAV written beside the stems as `<song>_(Mix).wav`, or `<song> (UVR Mix +N).wav` when the key is moved. A clash gets `_2`. All stems muted is an error.
 - Ensemble builder: a Single/Ensemble switch, stem pair, algorithm, and models with weights 1–10 (only when the algorithm uses weights). It saves "Remix Ensemble" and runs `--model Ensemble:<name>`. UVR 6 doesn't store weights of 1. The per-model `*_Outputs_<time>` folders are kept on disk but not shown in the player.
 - Checks passed: an ensemble run with weights 3 and 1; an htdemucs run; stem server 200/404 (including `../`); key +3 leaves the drums md5 unchanged; the mix length equals the stem length; a real WKWebView window plays, swaps the key and exports, with no JS errors.
+
+### Stage 4 result (Sonnet, medium effort; GPU toggle and review by Opus)
+- The new Tools tab reaches all 14 UVR 6 Audio Tools. It is data-driven from `remix/tool_specs.py`, which takes ranges and choices from uvr6's schema and labels from the Qt panels; `python -m remix.tool_specs` self-checks it. `Api.run_tool` runs `uvr_cli.py --tool` through the same `_spawn()` progress pump as separation. Audio outputs go to a player; .mid files are listed with "Show in Finder".
+- Ran on a real 30 s clip with exit 0 and output present: Change Pitch, Time Stretch, Key & Tempo Match, Matchering, Denoise (Historical), Align Inputs, AutoMashup, Phase Swapper, MedleyVox (GPU off) and Manual Ensemble.
+- Not run:
+  - Audio to MIDI and Apollo: these need a user-supplied or HF model; when it is missing they give a clear message.
+  - AudioSR: a 6.18 GB download.
+  - UniverSR: ran out of Apple GPU memory, and on CPU it was too slow to finish within 10 minutes.
+- Model-based tools now have a "Use Apple GPU" switch. It is the shared `is_gpu_conversion` setting, as in UVR 6.
+- Upstream quirk: AutoMashup reads its songs from `automashup_tracks`, not the job inputs, so the engine fills that setting (the first file is the main track).
+- Known gaps: dropping files onto the window still feeds the Separate tab; Apollo with an unregistered file needs UVR 6's config dialog, which isn't in the web UI.

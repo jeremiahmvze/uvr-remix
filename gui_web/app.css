@@ -151,3 +151,12 @@ input.wt:disabled{opacity:.35}
 .ph{position:absolute;top:0;bottom:0;width:1.5px;background:var(--ink);left:0;pointer-events:none}
 .pl .pr{flex-wrap:wrap;gap:6px}.pl .kv{min-width:26px;text-align:center}
 .pl .ex:empty{display:none}
+
+/* tools view */
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:650;color:var(--mute);min-width:0}
+.opts input[type=number],.opts select,.opts .pathbox{width:100%;min-width:0;background:var(--glass2);border:1px solid var(--edge);border-radius:8px;padding:6px 8px;outline:none;color:var(--ink);font-weight:400}
+.opts .tg{font-size:13px;color:var(--ink)}
+.opts .wide{grid-column:1/-1}
+.pathbox{display:flex;gap:6px;align-items:center}.pathbox span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.slot{display:flex;align-items:center;gap:8px;padding:7px 10px}.slot b{width:96px;flex:none}.slot span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

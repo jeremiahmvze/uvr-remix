@@ -11,7 +11,7 @@ const ABBR = { vocals: 'Vox', instrumental: 'Inst', drums: 'Drums', bass: 'Bass'
 const SKIN_NAMES = { tomato: 'Paper & Tomato', sage: 'Sage', periwinkle: 'Periwinkle', midnight: 'Midnight · dark', ableton: 'Ableton Live' };
 const color = s => { s = s.toLowerCase(); return s.includes('voc') ? 'var(--vox)' : s.includes('inst') ? 'var(--inst)' : s.includes('drum') ? 'var(--drm)' : s.includes('bass') ? 'var(--bass)' : 'var(--oth)' };
 
-let S = null, sel = null, running = false, fileInfo = '', lastError = null;
+let S = null, sel = null, running = false, toolRun = false, fileInfo = '', lastError = null;
 let best = {}, ranks = {}, cards = {}, dl = {};
 const F = LS.get('filters', { show: { installed: true, download: true }, kind: { separation: true, utility: true }, arch: {}, stem: {} });
 let rankStem = LS.get('rank', 'vocals'), query = '', sortBy = LS.get('sort', { k: 'rank', d: 1 });
@@ -30,11 +30,12 @@ async function reload() {
   running = S.running;
   applySkin(S.skin);
   renderAll();
+  loadTools();
 }
 function applySkin(name, bust) { $('#skin').href = `skins/${name}.css${bust ? '?' + Date.now() : ''}` }
 const cur = () => S.models.find(m => m.id === S.current);
-const status = (t, bad) => { const s = $('#status'); s.textContent = t; s.className = bad ? 'err' : '' };
-const setBar = p => $('#bar').style.width = Math.max(0, Math.min(100, p)) + '%';
+const status = (t, bad) => { const s = $(toolRun ? '#t-status' : '#status'); s.textContent = t; s.className = bad ? 'err' : '' };
+const setBar = p => $(toolRun ? '#t-bar' : '#bar').style.width = Math.max(0, Math.min(100, p)) + '%';
 
 function renderAll() {
   best = {}; ranks = {};
@@ -218,7 +219,12 @@ document.querySelectorAll('[data-key]').forEach(t => t.onclick = () => setKey(t.
 document.querySelectorAll('[data-pref]').forEach(t => t.onclick = () => { LS.set(t.dataset.pref, !LS.get(t.dataset.pref, false)); renderToggles() });
 
 // ---------- run ----------
-function renderRun() { const b = $('#start'); b.textContent = running ? '■ STOP' : '▶ START'; b.classList.toggle('stop', running); b.classList.toggle('btn-accent', !running) }
+function renderRun() {
+  for (const [id, mine] of [['#start', !toolRun], ['#t-start', toolRun]]) {
+    const b = $(id), on = running && mine;
+    b.textContent = on ? '■ STOP' : '▶ START'; b.classList.toggle('stop', on); b.classList.toggle('btn-accent', !on); b.disabled = running && !mine;
+  }
+}
 $('#start').onclick = async () => {
   if (running) { api().stop(); return }
   if (!S.inputs.length) return status('Add some audio files first', true);
@@ -226,7 +232,7 @@ $('#start').onclick = async () => {
   if (!m && !ens) return status('Choose a model first', true);
   if (ens && ep.models.length < 2) return status('Tick at least two models for an ensemble', true);
   const ds = m && m.arch === 'Demucs' ? LS.get('demucsStems', 'All stems') : 'All stems';
-  plStopAll(); $('#results').innerHTML = ''; setBar(0); fileInfo = ''; lastError = null;
+  toolRun = false; plStopAll(); $('#results').innerHTML = ''; setBar(0); fileInfo = ''; lastError = null;
   const r = await api().run(ds === 'All stems' ? null : ds, ep);
   if (typeof r === 'string') return status(r, true);
   if (r) { running = true; renderRun(); status('Starting…') }
@@ -240,7 +246,7 @@ function onRun(e) {
   if (e.error) { lastError = e.error; status('⚠ ' + e.error, true) }
   if (e.done) {
     const folders = [...new Set(e.outputs.map(dir))];
-    renderPlayers(e.stems || []);
+    renderPlayers(e.stems || [], e.files || []);
     if (LS.get('openWhenDone', false) && folders.length) api().reveal(folders[0]);
   }
   if ('exit' in e) {
@@ -373,11 +379,11 @@ const fetchBuf = async url => AC().decodeAudioData(await (await fetch(url)).arra
 const lp = P => P.a == null && P.b == null ? null : [P.a ?? 0, Math.min(P.dur, Math.max(P.b ?? P.dur, (P.a ?? 0) + .25))];
 const q = (P, sel) => P.el.querySelector(sel);
 
-function renderPlayers(stems) {
+function renderPlayers(stems, files = []) {
   plStopAll();
   const by = {};
   for (const s of stems) (by[dir(s.path)] ||= []).push(s);
-  $('#results').innerHTML = Object.entries(by).map(([f, l]) => `<div class="pl inner" data-f="${esc(f)}">
+  $(toolRun ? '#t-results' : '#results').innerHTML = Object.entries(by).map(([f, l]) => `<div class="pl inner" data-f="${esc(f)}">
     <div class="row"><b class="nm" title="${esc(f)}">${esc(f.split('/').slice(-2).join(' / '))}</b><span class="sp"></span><button class="chip small" data-reveal="${esc(f)}">Show in Finder</button></div>
     <div class="row tp"><button class="chip small" data-a="play" disabled>▶</button><span class="tm cur">0:00</span><input type="range" class="seek" min="0" max="1000" value="0" disabled><span class="tm len">–</span></div>
     ${l.map((s, i) => `<div class="st" data-i="${i}"><b style="color:${color(s.name)}">${esc(s.name)}</b>
@@ -388,6 +394,7 @@ function renderPlayers(stems) {
       <span class="sp"></span><small>Key</small><button class="chip small ghost" data-a="k-">−</button><b class="kv">0</b><button class="chip small ghost" data-a="k+">+</button><small class="ks"></small>
       <button class="chip small" data-a="export">Export Mix</button></div>
     <div class="ex"></div></div>`).join('');
+  $(toolRun ? '#t-results' : '#results').insertAdjacentHTML('beforeend', files.map(p => `<div class="pl inner"><div class="row"><b class="nm" title="${esc(p)}">${esc(base(p))}</b><span class="sp"></span><button class="chip small" data-reveal="${esc(p)}">Show in Finder</button></div></div>`).join(''));
   for (const [f, l] of Object.entries(by)) plLoad(f, l);
 }
 function plLoad(f, l) {
@@ -493,7 +500,8 @@ async function onPractice(f, st, pct, urls) {
     if (st === P.want) { P.keys[st] = bufs; plSwap(P, st) }
   } catch (err) { ks.textContent = '⚠ ' + (err.message || err) }
 }
-$('#results').onclick = async e => {
+function bindRes(ev, fn) { document.querySelectorAll('.results').forEach(r => r[ev] = fn) }
+bindRes('onclick', async e => {
   const r = e.target.closest('[data-reveal]'); if (r) return api().reveal(r.dataset.reveal);
   const b = e.target.closest('button[data-a]'), el = e.target.closest('.pl'); if (!b || !el) return;
   const P = PL[el.dataset.f], s = P.stems[+b.closest('.st')?.dataset.i], pos = plPos(P);
@@ -513,14 +521,90 @@ $('#results').onclick = async e => {
       ex.innerHTML = m.error ? `<span class="err">⚠ ${esc(m.error)}</span>` : `<div class="row"><small>✓ ${esc(base(m.path))}</small><button class="chip small" data-reveal="${esc(m.path)}">Show in Finder</button></div>`;
     }
   }
-};
-$('#results').oninput = e => {
+});
+bindRes('oninput', e => {
   const t = e.target, el = t.closest('.pl'); if (!el) return;
   const P = PL[el.dataset.f];
   if (t.classList.contains('seek')) { P.drag = true; q(P, '.cur').textContent = fmt(t.value / 1000 * P.dur); return }
   const s = P.stems[+t.closest('.st')?.dataset.i];
   if (t.dataset.a === 'vol') s.vol = t.value / 100; else if (t.dataset.a === 'pan') s.pan = t.value / 100; else return;
   plMix(P);
+});
+bindRes('onchange', e => { const t = e.target, el = t.closest('.pl'); if (el && t.classList.contains('seek')) { const P = PL[el.dataset.f]; P.drag = false; plSeek(P, t.value / 1000 * P.dur) } });
+bindRes('ondblclick', e => { const t = e.target; if (t.dataset.a === 'pan') { t.value = 0; t.dispatchEvent(new Event('input', { bubbles: true })) } });
+
+// ---------- tools tab (specs come from remix/tool_specs.py via Api.tools) ----------
+let TL = [], tool = LS.get('tool', 'Change Pitch'), TF = {};  // TF[tool] = { files: [], a: '', b: '' }
+const tspec = () => TL.find(t => t.name === tool) || TL[0];
+const tf = () => TF[tool] ||= { files: [], a: '', b: '' };
+const OPTV = {};  // option key -> value as edited (sent on Start)
+async function loadTools() {
+  TL = await api().tools();
+  for (const t of TL) for (const o of t.options) OPTV[o.key] ??= o.value;  // keep edits not yet sent
+  $('#t-pick').innerHTML = TL.map(t => `<option ${t.name === tool ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  renderTool();
+}
+$('#t-pick').onchange = e => { tool = e.target.value; LS.set('tool', tool); renderTool() };
+const HINT = { single: 'One file at a time; add several to run them in turn.', pair: 'Takes two files: choose A and B.', many: 'Takes all the files together; add two or more.' };
+function renderTool() {
+  const t = tspec(); if (!t) return;
+  $('#t-note').textContent = HINT[t.inputs] + (t.name === 'AutoMashup' ? ' The first file is the main song.' : '');
+  renderToolInputs(t);
+  $('#t-opts').innerHTML = t.options.map((o, i) => {
+    const v = OPTV[o.key], pair = c => Array.isArray(c) ? c : [c, c];
+    if (o.type === 'bool') return `<div class="tg inner" data-o="${i}">${esc(o.label)}<span class="sw ${v ? 'on' : ''}"></span></div>`;
+    let ctl;
+    if (o.type === 'number') ctl = `<input type="number" data-o="${i}" min="${o.min}" max="${o.max}" step="${o.step}" value="${esc(v)}">`;
+    else if (o.type === 'file') ctl = `<div class="pathbox" data-o="${i}"><span title="${esc(v)}">${v ? '‎' + esc(v) : 'No file chosen'}</span><button class="chip small" data-pick>Choose…</button></div>`;
+    else if (o.type === 'choice' && o.arch && !o.choices.length) ctl = `<select disabled><option>No model installed</option></select><small>Get one on the Models tab (${esc(o.arch)})</small>`;
+    else if (o.type === 'choice') ctl = `<select data-o="${i}">${o.arch && !v ? '<option value="">Choose model…</option>' : ''}${o.choices.map(pair).map(([val, lab]) => `<option value="${esc(val)}" ${val === v ? 'selected' : ''}>${esc(lab)}</option>`).join('')}</select>`;
+    else ctl = `<input class="txt" style="width:100%" data-o="${i}" value="${esc(v)}">`;
+    return `<label class="${o.type === 'file' ? 'wide' : ''}">${esc(o.label)}${ctl}</label>`;
+  }).join('') || '<small>No options.</small>';
+}
+function renderToolInputs(t) {
+  const f = tf(), nm = p => `<span title="${esc(p)}">${esc(base(p))}</span>`;
+  if (t.inputs === 'pair') {
+    $('#t-in-title').textContent = 'Input · 2 files';
+    $('#t-add').style.display = $('#t-clear').style.display = 'none';
+    $('#t-drop').innerHTML = [['a', t.labels[0]], ['b', t.labels[1]]].map(([k, lab]) =>
+      `<div class="slot inner"><b>${esc(lab)}</b>${f[k] ? nm(f[k]) : '<span class="empty" style="margin:0;text-align:left">Not chosen</span>'}<button class="chip small" data-slot="${k}">Choose…</button></div>`).join('');
+    return;
+  }
+  $('#t-add').style.display = $('#t-clear').style.display = '';
+  const n = f.files.length;
+  $('#t-in-title').textContent = `Input · ${n} file${n === 1 ? '' : 's'}`;
+  $('#t-drop').innerHTML = n ? f.files.map((p, i) => `<div class="file inner" title="${esc(p)}"><div class="nm"><b>${esc(base(p))}</b><br><small>${esc(dir(p))}</small></div><button class="x" data-i="${i}" title="Remove">×</button></div>`).join('')
+    : '<div class="empty">Add audio files<br><small>with ＋ Add files</small></div>';
+}
+$('#t-drop').onclick = async e => {
+  const f = tf(), x = e.target.closest('[data-i]'), sl = e.target.closest('[data-slot]');
+  if (x) f.files.splice(+x.dataset.i, 1);
+  else if (sl) { const r = await api().pick_files(false); if (r.length) f[sl.dataset.slot] = r[0] }
+  else return;
+  renderToolInputs(tspec());
 };
-$('#results').onchange = e => { const t = e.target, el = t.closest('.pl'); if (el && t.classList.contains('seek')) { const P = PL[el.dataset.f]; P.drag = false; plSeek(P, t.value / 1000 * P.dur) } };
-$('#results').ondblclick = e => { const t = e.target; if (t.dataset.a === 'pan') { t.value = 0; t.dispatchEvent(new Event('input', { bubbles: true })) } };
+$('#t-add').onclick = async () => { const f = tf(); f.files = [...new Set([...f.files, ...await api().pick_files(true)])]; renderToolInputs(tspec()) };
+$('#t-clear').onclick = () => { tf().files = []; renderToolInputs(tspec()) };
+const optOf = el => tspec().options[+el.closest('[data-o]').dataset.o];
+$('#t-opts').onclick = async e => {
+  const t = e.target.closest('.tg[data-o]'), p = e.target.closest('[data-pick]');
+  if (t) { const o = optOf(t); OPTV[o.key] = !OPTV[o.key]; t.querySelector('.sw').classList.toggle('on', OPTV[o.key]) }
+  if (p) { const o = optOf(p), r = await api().pick_files(false, true); if (r.length) { OPTV[o.key] = r[0]; renderTool() } }
+};
+$('#t-opts').onchange = e => {
+  const el = e.target.closest('input[data-o],select[data-o]'); if (!el) return;
+  const o = optOf(el);
+  const n = parseFloat(el.value);
+  OPTV[o.key] = o.type === 'number' ? Math.min(o.max, Math.max(o.min, Number.isFinite(n) ? n : o.min)) : el.value;
+  if (o.type === 'number') el.value = OPTV[o.key];
+};
+$('#t-start').onclick = async () => {
+  if (running) { api().stop(); return }
+  const t = tspec(), f = tf(), inputs = t.inputs === 'pair' ? [f.a, f.b].filter(Boolean) : f.files;
+  const opts = Object.fromEntries(t.options.map(o => [o.key, OPTV[o.key]]));
+  toolRun = true; plStopAll(); $('#t-results').innerHTML = ''; setBar(0); fileInfo = ''; lastError = null;
+  const r = await api().run_tool(t.name, inputs, opts);
+  if (typeof r === 'string') return status(r, true);
+  if (r) { running = true; renderRun(); status('Starting…') }
+};

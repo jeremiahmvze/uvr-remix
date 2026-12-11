@@ -224,6 +224,8 @@ def run_tool(tool, inputs, export=None, overrides=None, emit=print):
         groups = [[f] for f in inputs]
     else:
         groups = [list(inputs)]
+        if tool == 'AutoMashup':  # its songs are a setting, not job inputs: the first file is the main track
+            s.automashup_tracks = [{'path': p, 'main': i == 0} for i, p in enumerate(inputs)]
     outputs = []
     for i, group in enumerate(groups):
         song = song_name(group[0])

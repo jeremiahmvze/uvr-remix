@@ -1,14 +1,14 @@
 """UVR Remix: web front end (pywebview window over HTML/CSS in gui_web/) on the UVR 6 engine.
 Settings are UVR 6's settings.json in ~/Library/Application Support/UVR Remix (remix/engine.py); separations run in
 a subprocess via uvr_cli.py. Launch: ~/.uvr6-venv/bin/python -W ignore uvr_web.py   (or double-click run_uvr.command)"""
-import atexit, glob, hashlib, json, mimetypes, os, re, secrets, shutil, subprocess, sys, threading, webbrowser
+import atexit, copy, glob, hashlib, json, mimetypes, os, re, secrets, shutil, subprocess, sys, threading, webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import xml.etree.ElementTree as ET
 import numpy as np
 import soundfile as sf
 import webview
-from remix import catalog, engine
+from remix import catalog, engine, tool_specs
 from remix.song_id import song_info
 import uvr6.constants as c
 from uvr6.settings.presets import PresetStore, SavedEnsemble
@@ -298,6 +298,10 @@ class Api:
             return 'Build an ensemble first'
         elif self._s.get('chosen_process_method') == 'Demucs':
             self.set('demucs_stems', demucs_stems or 'All Stems')
+        return self._spawn(args)
+
+    def _spawn(self, args):
+        """Run uvr_cli.py with args, streaming its JSON lines to the page (UVR.onRun). Shared by separation and the Tools tab."""
         self._proc = subprocess.Popen(args, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
         def pump(proc=self._proc):
@@ -315,6 +319,53 @@ class Api:
         threading.Thread(target=pump, daemon=True).start()
         return True
 
+    # ---- audio tools (remix/tool_specs.py) ----
+    def tools(self):
+        """The 14 Audio Tools in picker order: {name, inputs, labels, options:[{key, label, type, ..., value}]}. Model pickers list the
+        installed models of their architecture; value is the saved setting."""
+        reg = engine.environment()[1]
+        reg.refresh()
+        out = copy.deepcopy(list(tool_specs.TOOLS.values()))
+        for t in out:
+            for opt in t['options']:
+                if opt.get('arch'):
+                    opt['choices'] = reg.display_names(opt['arch'])
+                v = self._s.get(opt['key'])
+                opt['value'] = '' if v in (c.CHOOSE_MODEL, c.NO_MODEL) or (opt.get('arch') and v not in opt['choices']) else v
+        return out
+
+    def pick_files(self, multiple=True, models=False):
+        """A file dialog for the Tools tab (its inputs are separate from the Separate tab's). Returns the chosen paths."""
+        types = ('Model (*.ckpt;*.pth;*.pt;*.safetensors;*.onnx)', 'All files (*.*)') if models else \
+            ('Audio (' + ';'.join('*.' + e for e in AUDIO) + ')', 'All files (*.*)')
+        r = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=multiple, file_types=types)
+        return [p for p in (r or ()) if os.path.isfile(p)]
+
+    def run_tool(self, tool, inputs, options):
+        """Start an Audio Tool. True = started, False = a run is already going, text = what to fix first."""
+        if self._proc and self._proc.poll() is None:
+            return False
+        spec = tool_specs.TOOLS.get(tool)
+        if not spec:
+            return f'Unknown tool: {tool}'
+        inputs = [p for p in inputs if p and os.path.isfile(p)]
+        need = 2 if spec['inputs'] == 'pair' else 1
+        if len(inputs) < need or (spec['inputs'] == 'pair' and len(inputs) % 2):
+            return f'{tool}: choose {"both files (A and B)" if need == 2 else "an audio file"} first'
+        if tool == 'Manual Ensemble' and len(inputs) < 2:
+            return 'Manual Ensemble needs at least two files'
+        if tool == 'AutoMashup' and len(inputs) < 2:
+            return 'AutoMashup needs a main song and at least one more'
+        keys = {o['key'] for o in spec['options']}
+        opts = {k: v for k, v in (options or {}).items() if k in keys and v not in (None, '')}
+        for k, v in opts.items():  # remember the values: they are the settings the tool reads
+            self._s[k] = v
+        self._save()
+        args = [sys.executable, '-W', 'ignore', os.path.join(BASE, 'uvr_cli.py'), *inputs, '--tool', tool, '--json']
+        for k, v in opts.items():
+            args += ['--set', f'{k}={str(v).lower() if isinstance(v, bool) else v}']
+        return self._spawn(args)
+
     def stop(self):
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
@@ -331,9 +382,11 @@ class Api:
 
     def _register(self, ev):
         """A run is done: remember each result folder's stems and give the page a URL for each."""
-        ev['stems'] = []
+        ev['stems'], ev['files'] = [], []
         for p in ev.get('outputs', ()):
-            if os.path.isfile(p) and not re.search(r'_Outputs_\d+$', os.path.dirname(p)):  # an ensemble's per-model files are not a result
+            if os.path.isfile(p) and p.rsplit('.', 1)[-1].lower() not in AUDIO:
+                ev['files'].append(p)  # e.g. Audio to MIDI's .mid: listed, not played
+            elif os.path.isfile(p) and not re.search(r'_Outputs_\d+$', os.path.dirname(p)):  # an ensemble's per-model files are not a result
                 self._results.setdefault(os.path.dirname(p), []).append(p)
                 ev['stems'].append({'path': p, 'name': stem_label(p), 'url': self._url(p)})
 

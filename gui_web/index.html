@@ -8,7 +8,7 @@
  <header class="top">
   <div class="logo"><img src="logo.png" alt="">UVR <b>Remix</b></div>
   <nav class="tabs glass" id="tabs">
-   <button data-v="sep" class="on">Separate</button><button data-v="models">Models</button><button data-v="settings">Settings</button>
+   <button data-v="sep" class="on">Separate</button><button data-v="tools">Tools</button><button data-v="models">Models</button><button data-v="settings">Settings</button>
   </nav>
   <div class="sp"></div><span class="meta" id="meta"></span>
  </header>
@@ -48,6 +48,28 @@
      <div class="prog"><span class="track"><em id="bar" style="width:0"></em></span><small id="status">Ready</small></div>
     </div>
     <div class="results" id="results"></div>
+   </div>
+  </div>
+ </section>
+
+ <section class="view" id="v-tools">
+  <div class="grid">
+   <div class="card glass">
+    <h3 style="margin-top:0">Tool</h3>
+    <select id="t-pick"></select>
+    <small id="t-note" style="margin-top:6px"></small>
+    <div class="row mt"><h3 id="t-in-title" style="margin:0">Input</h3><span class="sp"></span><button class="chip small" id="t-add">＋ Add files</button><button class="chip small ghost" id="t-clear">Clear</button></div>
+    <div class="drop" id="t-drop" style="margin-top:10px"></div>
+    <small style="margin-top:6px">Saved to the Output folder on the Separate tab, as &lt;Artist - Title&gt; / &lt;tool&gt; /</small>
+   </div>
+   <div class="card glass">
+    <h3 style="margin-top:0">Options</h3>
+    <div class="opts" id="t-opts"></div>
+    <div class="go">
+     <button class="start btn-accent" id="t-start">▶ START</button>
+     <div class="prog"><span class="track"><em id="t-bar" style="width:0"></em></span><small id="t-status">Ready</small></div>
+    </div>
+    <div class="results" id="t-results"></div>
    </div>
   </div>
  </section>
