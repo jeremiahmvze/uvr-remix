@@ -127,16 +127,11 @@ def _rename(path, source, song):
     return new
 
 
-def separate(inputs, model=None, export=None, overrides=None, save=False, emit=print):
-    """Run UVR 6 on each input. Returns the written files. Raises ValueError for a bad request before anything runs."""
+def _settings(overrides, export):
+    """The saved settings with --set overrides applied (raises ValueError for a bad key or value)."""
     from uvr6.cli import _setting_value
-    from uvr6.inference.pipeline import SeparationJob, run_separation, validate_job
-    from uvr6.inference.progress import ProgressReporter
     from uvr6.settings import Settings
-    from remix.song_id import song_name
-
-    paths, registry, metadata, store = environment()
-    s = store.load()
+    s = environment()[3].load()
     for k, raw in (overrides or {}).items():
         if k not in Settings.KEYS:
             raise ValueError(f'unknown setting: {k}')
@@ -146,18 +141,16 @@ def separate(inputs, model=None, export=None, overrides=None, save=False, emit=p
         s[k] = value
     if export:
         s.export_path = os.path.abspath(export)
-    method, ensemble = resolve(s, model)
-    if save:
-        store.save(s)
-    root = s.export_path or str(Path.home() / 'Music' / 'UVR Remix')
-    label = model_folder(s, method, ensemble)
     s.is_create_model_folder = False
-    s.is_save_to_input_path = False
+    return s
+
+
+def _reporter(emit, i, n):
+    """A UVR 6 ProgressReporter that emits v1's JSON lines; progress spans job i of n."""
+    from uvr6.inference.progress import ProgressReporter
 
     class Reporter(ProgressReporter):
-        def __init__(self, i, n):
-            super().__init__()
-            self.i, self.n, self.last = i, n, None
+        last = None
 
         def on_console(self, text):
             for line in text.splitlines():
@@ -165,25 +158,85 @@ def separate(inputs, model=None, export=None, overrides=None, save=False, emit=p
                     emit(log=line.strip())
 
         def on_progress(self, value):
-            p = round((self.i + value / 100) / self.n * 100, 1)
+            p = round((i + value / 100) / n * 100, 1)
             if p != self.last:
                 self.last = p
                 emit(progress=p)
+    return Reporter()
 
+
+def _root(s):
+    return s.export_path or str(Path.home() / 'Music' / 'UVR Remix')
+
+
+def separate(inputs, model=None, export=None, overrides=None, save=False, emit=print):
+    """Run UVR 6 on each input. Returns the written files. Raises ValueError for a bad request before anything runs."""
+    from uvr6.inference.context import EnsembleSelection
+    from uvr6.inference.pipeline import SeparationJob, run_separation, validate_job
+    from remix.song_id import song_name
+
+    paths, registry, metadata, store = environment()
+    s = _settings(overrides, export)
+    method, ensemble = resolve(s, model)
+    if save:
+        store.save(s)
+    root, label = _root(s), model_folder(s, method, ensemble)
+    s.is_save_to_input_path = False
     outputs = []
     for i, src in enumerate(inputs):
         song = song_name(src)
         emit(log=f'Song: {song}')
         s.export_path = os.path.join(root, song, label)
         os.makedirs(s.export_path, exist_ok=True)
-        from uvr6.inference.context import EnsembleSelection
         job = SeparationJob(settings=s, input_paths=[src], process_method=method, ensemble=ensemble or EnsembleSelection())
         problem = validate_job(job)
         if problem:
             raise ValueError(problem)
-        result = run_separation(job, paths, registry, metadata, Reporter(i, len(inputs)))
+        result = run_separation(job, paths, registry, metadata, _reporter(emit, i, len(inputs)))
         registry.save_cache()
         if result.error:
             raise RuntimeError(result.error)
         outputs += [_rename(f, src, song) for f in result.written_files if os.path.isfile(f)]
+    return outputs
+
+
+def run_tool(tool, inputs, export=None, overrides=None, emit=print):
+    """Run one of UVR 6's Audio Tools (uvr6.tools.ALL_AUDIO_TOOLS, e.g. 'Change Pitch').
+
+    Single-file tools run once per input, two-file tools (DUAL_TOOLS) once per (A, B) pair of consecutive inputs,
+    Manual Ensemble and AutoMashup once over all inputs. Outputs go to <export>/<Artist - Title of the first file>/<tool>/."""
+    from uvr6.tools import ALL_AUDIO_TOOLS, DUAL_TOOLS, SINGLE_FILE_TOOLS
+    from uvr6.tools.runner import AudioToolJob, run_audio_tool, validate_tool_job
+    from remix.song_id import safe, song_name
+
+    tool = next((t for t in ALL_AUDIO_TOOLS if t.lower() == tool.strip().lower()), None)
+    if tool is None:
+        raise ValueError('Unknown tool. Use one of: ' + ', '.join(ALL_AUDIO_TOOLS))
+    paths, registry, metadata, _ = environment()
+    s = _settings(overrides, export)
+    s.is_save_to_input_path = False
+    root = _root(s)
+    if tool in DUAL_TOOLS:
+        if len(inputs) < 2 or len(inputs) % 2:
+            raise ValueError(f'{tool} takes files in pairs (A, B)')
+        groups = [inputs[i:i + 2] for i in range(0, len(inputs), 2)]
+    elif tool in SINGLE_FILE_TOOLS:
+        groups = [[f] for f in inputs]
+    else:
+        groups = [list(inputs)]
+    outputs = []
+    for i, group in enumerate(groups):
+        song = song_name(group[0])
+        emit(log=f'Song: {song}')
+        s.export_path = os.path.join(root, song, safe(tool))
+        os.makedirs(s.export_path, exist_ok=True)
+        job = (AudioToolJob(settings=s, tool=tool, input_pairs=[tuple(group)]) if tool in DUAL_TOOLS
+               else AudioToolJob(settings=s, tool=tool, input_paths=group))
+        problem = validate_tool_job(job)
+        if problem:
+            raise ValueError(problem)
+        result = run_audio_tool(job, paths, registry, metadata, _reporter(emit, i, len(groups)))
+        if result.error:
+            raise RuntimeError(result.error)
+        outputs += [_rename(f, group[0], song) for f in result.written_files if os.path.isfile(f)]
     return outputs
