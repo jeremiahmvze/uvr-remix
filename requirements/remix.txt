@@ -5,3 +5,4 @@ mutagen>=1.47
 Pillow>=10
 requests>=2.32
 shazamio>=0.9
+imageio-ffmpeg>=0.6     # static FFmpeg for m4a/aac input and MP3 output (the app puts it on PATH as ffmpeg)

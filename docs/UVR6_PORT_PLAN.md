@@ -137,3 +137,10 @@ with Web Audio in the page:
   Mel-Roformer voc_fv7 (490 MB, 43 s).
 - Apollo: UVR 6 ships no Apollo download list (only the source repo link), so Apollo models arrive via HF card / manual install.
 - Done by: Sonnet subagent (default effort; spawned before the effort guidance arrived).
+
+### Stage 3 result (Sonnet, high effort)
+- Finished Results player: a 127.0.0.1 token stem server (only registered files; 404 for anything else) feeds a Web Audio mixer. Panning uses UVR 6's `pan_gains` balance law (splitter, gains, merger) instead of StereoPannerNode, so Export Mix sums exactly what you hear.
+- Practice: an A/B loop plus key ±12 via `practice.render_stem`. Vocals keep their formants, drums are never rendered, and renders are cached per session.
+- Export Mix is a numpy float32 WAV written beside the stems as `<song>_(Mix).wav`, or `<song> (UVR Mix +N).wav` when the key is moved. A clash gets `_2`. All stems muted is an error.
+- Ensemble builder: a Single/Ensemble switch, stem pair, algorithm, and models with weights 1–10 (only when the algorithm uses weights). It saves "Remix Ensemble" and runs `--model Ensemble:<name>`. UVR 6 doesn't store weights of 1. The per-model `*_Outputs_<time>` folders are kept on disk but not shown in the player.
+- Checks passed: an ensemble run with weights 3 and 1; an htdemucs run; stem server 200/404 (including `../`); key +3 leaves the drums md5 unchanged; the mix length equals the stem length; a real WKWebView window plays, swaps the key and exports, with no JS errors.

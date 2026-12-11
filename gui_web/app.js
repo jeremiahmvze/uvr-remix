@@ -22,7 +22,7 @@ const SORTS = { rank: rankOf, name: m => m.name.toLowerCase(), kind: m => m.kind
 const NAT = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;  // 1_HP before 10_SP
 const cmp = (x, y) => typeof x === 'string' ? NAT(x, y) : x - y;
 
-window.UVR = { reload, onRun, onDownload, setInputs: l => { S.inputs = l; renderInputs() } };
+window.UVR = { reload, onRun, onDownload, onPractice, setInputs: l => { S.inputs = l; renderInputs() } };
 window.addEventListener('pywebviewready', reload);
 
 async function reload() {
@@ -42,7 +42,7 @@ function renderAll() {
     const l = S.models.filter(m => m.scores[k] != null).sort((a, b) => b.scores[k] - a.scores[k] || a.name.localeCompare(b.name));
     ranks[k] = l.map(m => m.id); best[k] = l.length ? l[0].scores[k] : 1;
   }
-  renderPresets(); renderInputs(); renderOutput(); renderModelCard(); renderStems(); renderToggles(); renderRun();
+  renderPresets(); renderInputs(); renderOutput(); renderMode(); renderModelCard(); renderStems(); renderToggles(); renderRun();
   renderModels(); renderSettings();
   $('#meta').textContent = `${S.models.filter(m => m.installed).length} models installed · ${S.models.length} known`;
 }
@@ -122,6 +122,8 @@ function scoreBars(m) {
     : '<small>No public benchmark</small>';
 }
 function renderModelCard() {
+  $('#model').classList.toggle('ens', isEns());
+  if (isEns()) return renderEnsemble();
   const m = cur();
   const usable = S.models.filter(x => x.installed && x.setting);
   const group = (k, t) => `<optgroup label="${t}">${usable.filter(x => x.kind === k).map(x => `<option value="${esc(x.id)}" ${x.id === S.current ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
@@ -135,8 +137,63 @@ function renderModelCard() {
 }
 async function useModel(id) { S = await api().choose_model(id); renderAll(); status(`Model: ${cur()?.name}`) }
 
+// ---------- ensemble builder ----------
+const E = { name: 'Remix Ensemble', pair: 'Vocals/Instrumental', algo: 'Average Spec/Average Spec', models: [], w: {}, ...LS.get('ens', {}) };  // models: ticked tags, w: tag -> weight
+const isEns = () => S.settings.chosen_process_method === 'Ensemble Mode';
+const TAG = { vr_model: 'VR Arc', mdx_net_model: 'MDX-Net', demucs_model: 'Demucs' };
+const tagOf = m => `${TAG[m.setting]}: ${m.value}`;
+const usable = () => S.models.filter(m => m.installed && m.setting && m.kind === 'separation');
+const algoOpts = () => S.ens.single.includes(E.pair) ? S.ens.algos : S.ens.combos;
+const saveE = () => LS.set('ens', E);
+const ensPayload = () => {
+  const have = usable().map(tagOf), models = E.models.filter(t => have.includes(t));
+  return { name: E.name, pair: E.pair, algo: E.algo, models, weights: Object.fromEntries(models.map(t => [t, E.w[t] || 1])) };
+};
+function renderMode() {
+  $('#mode').innerHTML = ['Single', 'Ensemble'].map((t, i) => `<button data-m="${i}" class="${i === +isEns() ? 'on' : ''}">${t}</button>`).join('');
+}
+$('#mode').onclick = async e => {
+  const b = e.target.closest('[data-m]'); if (!b || +b.dataset.m === +isEns()) return;
+  S = await api().set_mode(b.dataset.m === '1'); renderAll();
+};
+function renderEnsemble() {
+  const en = S.ens, opts = algoOpts(), names = Object.keys(en.saved), wOn = en.weighted.includes(E.algo);
+  if (!opts.some(o => o[0] === E.algo)) E.algo = opts[0][0];
+  const sel = (id, list, v) => `<select id="${id}">${list.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  $('#model').innerHTML = `
+    <div class="row wrap">${names.length ? names.map(n => `<button class="chip small ${n === E.name ? 'on' : ''}" data-load="${esc(n)}">${esc(n)}</button>`).join('') : '<small>No saved ensembles yet.</small>'}</div>
+    <div class="row"><input class="txt" id="ens-name" value="${esc(E.name)}" placeholder="Ensemble name" style="flex:1;width:auto">
+      <button class="chip small" data-ens="save">Save as</button><button class="chip small ghost" data-ens="del" ${names.includes(E.name) ? '' : 'disabled'}>Delete</button></div>
+    <div class="row">${sel('ens-pair', en.pairs.map(p => [p, p]), E.pair)}${sel('ens-algo', opts, E.algo)}</div>
+    <div class="ens-models">${usable().map(m => { const t = tagOf(m), on = E.models.includes(t);
+      return `<div class="m ${on ? 'on' : ''}" data-tag="${esc(t)}"><i></i><span title="${esc(m.name)}">${esc(m.name)}</span><span class="badge">${esc(m.arch)}</span>
+        <input class="wt" type="number" min="${en.weight[0]}" max="${en.weight[1]}" value="${E.w[t] || 1}" ${wOn ? '' : 'disabled'} title="Weight (Average algorithms only)"></div>` }).join('') || '<small>No separation models installed.</small>'}</div>
+    <small>Tick two or more models. Weights count a model several times in an Average algorithm.</small>`;
+}
+$('#model').onclick = async e => {
+  const l = e.target.closest('[data-load]'), b = e.target.closest('[data-ens]'), m = e.target.closest('[data-tag]');
+  if (l) { const x = S.ens.saved[l.dataset.load]; Object.assign(E, { name: l.dataset.load, pair: x.pair, algo: x.algo, models: [...x.models], w: { ...x.weights } }); saveE(); renderModelCard(); renderStems() }
+  else if (b && b.dataset.ens === 'save') {
+    const r = await api().ensemble_save(ensPayload());
+    if (r.error) return status(r.error, true);
+    S = r; renderAll(); status(`Ensemble “${E.name}” saved`);
+  } else if (b) {
+    if (b.dataset.armed) { S = await api().ensemble_delete(E.name); renderAll() } else { b.dataset.armed = 1; b.textContent = 'Confirm delete' }
+  } else if (m && !e.target.closest('input')) {
+    const t = m.dataset.tag; E.models = E.models.includes(t) ? E.models.filter(x => x !== t) : [...E.models, t]; saveE(); m.classList.toggle('on');
+  }
+};
+$('#model').onchange = e => {
+  const t = e.target;
+  if (t.id === 'ens-pair') { E.pair = t.value; saveE(); renderModelCard(); renderStems() }
+  else if (t.id === 'ens-algo') { E.algo = t.value; saveE(); renderModelCard() }
+  else if (t.classList.contains('wt')) { E.w[t.closest('[data-tag]').dataset.tag] = Math.max(S.ens.weight[0], Math.min(S.ens.weight[1], +t.value || 1)); saveE() }
+};
+$('#model').oninput = e => { if (e.target.id === 'ens-name') { E.name = e.target.value; saveE(); const d = $('#model [data-ens=del]'); d.disabled = !(E.name in S.ens.saved); d.textContent = 'Delete'; delete d.dataset.armed } };
+
 function renderStems() {
   const m = cur(), el = $('#stems');
+  if (isEns()) { el.innerHTML = `<button class="on">${esc(E.pair)}</button>`; return }
   if (!m) { el.innerHTML = '<button class="on">—</button>'; return }
   if (m.arch === 'Demucs') {
     let on = LS.get('demucsStems', 'All stems'); const opts = ['All stems', ...m.stems]; if (!opts.includes(on)) on = 'All stems';
@@ -165,11 +222,14 @@ function renderRun() { const b = $('#start'); b.textContent = running ? '■ STO
 $('#start').onclick = async () => {
   if (running) { api().stop(); return }
   if (!S.inputs.length) return status('Add some audio files first', true);
-  const m = cur();
-  if (!m && S.settings.chosen_process_method !== 'Ensemble Mode') return status('Choose a model first', true);
+  const m = cur(), ens = isEns(), ep = ens ? ensPayload() : null;
+  if (!m && !ens) return status('Choose a model first', true);
+  if (ens && ep.models.length < 2) return status('Tick at least two models for an ensemble', true);
   const ds = m && m.arch === 'Demucs' ? LS.get('demucsStems', 'All stems') : 'All stems';
-  $('#results').innerHTML = ''; setBar(0); fileInfo = ''; lastError = null;
-  if (await api().run(ds === 'All stems' ? null : ds)) { running = true; renderRun(); status('Starting…') }
+  plStopAll(); $('#results').innerHTML = ''; setBar(0); fileInfo = ''; lastError = null;
+  const r = await api().run(ds === 'All stems' ? null : ds, ep);
+  if (typeof r === 'string') return status(r, true);
+  if (r) { running = true; renderRun(); status('Starting…') }
 };
 function onRun(e) {
   if ('progress' in e) setBar(e.progress);
@@ -180,7 +240,7 @@ function onRun(e) {
   if (e.error) { lastError = e.error; status('⚠ ' + e.error, true) }
   if (e.done) {
     const folders = [...new Set(e.outputs.map(dir))];
-    $('#results').innerHTML = folders.map(f => `<div class="file inner"><span class="dot">✓</span><div class="nm" title="${esc(f)}"><b>${esc(f.split('/').slice(-2).join(' / '))}</b></div><button class="chip small" data-reveal="${esc(f)}">Show in Finder</button></div>`).join('');
+    renderPlayers(e.stems || []);
     if (LS.get('openWhenDone', false) && folders.length) api().reveal(folders[0]);
   }
   if ('exit' in e) {
@@ -191,7 +251,6 @@ function onRun(e) {
     api().state().then(s => { S = s; renderPresets() });
   }
 }
-$('#results').onclick = e => { const b = e.target.closest('[data-reveal]'); if (b) api().reveal(b.dataset.reveal) };
 
 // ---------- models page ----------
 const GROUPS = [
@@ -301,3 +360,167 @@ $('#preset-list').onclick = async e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
   if (b.dataset.armed) { S = await api().delete_preset(b.dataset.del); renderAll() } else { b.dataset.armed = 1; b.textContent = 'Confirm delete' }
 };
+
+// ---------- finished results player (Web Audio) ----------
+// Per stem: source -> gain -> split -> left/right gain -> merge -> out. The left/right gains are UVR 6's balance law
+// (uvr6/ui/player/mixer.py pan_gains), so Export Mix sums exactly what is heard. Every source starts at one ctx time.
+let ctx = null, ticking = false;
+const PL = {};  // result folder -> player
+const AC = () => ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const panGains = p => { const f = Math.cos(Math.abs(p) * Math.PI / 2); return p > 0 ? [f, 1] : [1, f] };
+const fetchBuf = async url => AC().decodeAudioData(await (await fetch(url)).arrayBuffer());
+const lp = P => P.a == null && P.b == null ? null : [P.a ?? 0, Math.min(P.dur, Math.max(P.b ?? P.dur, (P.a ?? 0) + .25))];
+const q = (P, sel) => P.el.querySelector(sel);
+
+function renderPlayers(stems) {
+  plStopAll();
+  const by = {};
+  for (const s of stems) (by[dir(s.path)] ||= []).push(s);
+  $('#results').innerHTML = Object.entries(by).map(([f, l]) => `<div class="pl inner" data-f="${esc(f)}">
+    <div class="row"><b class="nm" title="${esc(f)}">${esc(f.split('/').slice(-2).join(' / '))}</b><span class="sp"></span><button class="chip small" data-reveal="${esc(f)}">Show in Finder</button></div>
+    <div class="row tp"><button class="chip small" data-a="play" disabled>▶</button><span class="tm cur">0:00</span><input type="range" class="seek" min="0" max="1000" value="0" disabled><span class="tm len">–</span></div>
+    ${l.map((s, i) => `<div class="st" data-i="${i}"><b style="color:${color(s.name)}">${esc(s.name)}</b>
+      <div class="wv"><canvas style="color:${color(s.name)}"></canvas><i class="ph"></i></div>
+      <button class="chip small ghost" data-a="mute" title="Mute">M</button><button class="chip small ghost" data-a="solo" title="Solo">S</button>
+      <input type="range" data-a="vol" min="0" max="150" value="100" title="Volume"><input type="range" data-a="pan" min="-100" max="100" value="0" title="Pan (double-click to centre)"></div>`).join('')}
+    <div class="row pr"><small>Loop</small><button class="chip small ghost" data-a="la">A</button><button class="chip small ghost" data-a="lb">B</button><button class="chip small ghost" data-a="lc">Clear</button><small class="lt"></small>
+      <span class="sp"></span><small>Key</small><button class="chip small ghost" data-a="k-">−</button><b class="kv">0</b><button class="chip small ghost" data-a="k+">+</button><small class="ks"></small>
+      <button class="chip small" data-a="export">Export Mix</button></div>
+    <div class="ex"></div></div>`).join('');
+  for (const [f, l] of Object.entries(by)) plLoad(f, l);
+}
+function plLoad(f, l) {
+  const P = PL[f] = { f, el: document.querySelector(`.pl[data-f="${CSS.escape(f)}"]`), a: null, b: null, key: 0, want: 0, keys: {}, pos: 0, t0: 0, dur: 0, playing: false,
+    stems: l.map(s => ({ ...s, vol: 1, pan: 0, mute: false, solo: false })) };
+  Promise.all(l.map(s => fetchBuf(s.url))).then(bufs => {
+    P.dur = Math.max(...bufs.map(b => b.duration));
+    bufs.forEach((b, i) => { const s = P.stems[i]; s.buf = s.orig = b; plNodes(s); plWave(P, i) });
+    plMix(P); q(P, '[data-a=play]').disabled = q(P, '.seek').disabled = false; q(P, '.len').textContent = fmt(P.dur);
+  }).catch(err => q(P, '.ex').innerHTML = `<span class="err">⚠ Could not load the stems: ${esc(err.message || err)}</span>`);
+}
+function plNodes(s) {
+  const c = AC(), sp = c.createChannelSplitter(2), mg = c.createChannelMerger(2);
+  s.g = c.createGain(); s.gl = c.createGain(); s.gr = c.createGain();
+  s.g.channelCount = 2; s.g.channelCountMode = 'explicit';  // a mono file is spread to both sides
+  s.g.connect(sp); sp.connect(s.gl, 0); sp.connect(s.gr, 1); s.gl.connect(mg, 0, 0); s.gr.connect(mg, 0, 1); mg.connect(c.destination);
+}
+function plWave(P, i) {
+  const s = P.stems[i], cv = P.el.querySelectorAll('canvas')[i], W = cv.width = 800, H = cv.height = 40, x = cv.getContext('2d');
+  const d = s.buf.getChannelData(0), n = Math.ceil(P.dur * s.buf.sampleRate / W), pk = [];
+  for (let k = 0; k < W; k++) { let m = 0; for (let j = k * n; j < (k + 1) * n && j < d.length; j += 4) m = Math.max(m, Math.abs(d[j])); pk.push(m) }
+  const top = Math.max(...pk, 1e-6);
+  x.fillStyle = getComputedStyle(cv).color;
+  pk.forEach((m, k) => { const h = Math.max(1, m / top * H); x.fillRect(k, (H - h) / 2, 1, h) });
+}
+function plMix(P) {
+  const any = P.stems.some(s => s.solo), t = AC().currentTime;
+  P.stems.forEach((s, i) => {
+    if (!s.g) return;
+    s.g.gain.setTargetAtTime((any ? s.solo : !s.mute) ? s.vol : 0, t, .01);
+    [s.gl.gain.value, s.gr.gain.value] = panGains(s.pan);
+    const r = P.el.querySelectorAll('.st')[i];
+    r.querySelector('[data-a=mute]').classList.toggle('on', s.mute); r.querySelector('[data-a=solo]').classList.toggle('on', s.solo);
+  });
+}
+function plPos(P) {
+  if (!P.playing) return P.pos;
+  let t = Math.max(0, ctx.currentTime - P.t0); const l = lp(P);
+  if (l && t >= l[1]) t = l[0] + (t - l[0]) % (l[1] - l[0]);
+  return Math.min(t, P.dur);
+}
+function plHalt(P) {
+  for (const s of P.stems) { try { s.src?.stop() } catch { } s.src?.disconnect(); s.src = null }
+}
+function plPlay(P, off = P.pos) {
+  plHalt(P);
+  const l = lp(P), c = AC(); c.resume();
+  if (l && off >= l[1]) off = l[0];
+  if (off >= P.dur - .02) off = 0;
+  const when = c.currentTime + .06;
+  for (const s of P.stems) {
+    const n = c.createBufferSource(); n.buffer = s.buf;
+    if (l) { n.loop = true; n.loopStart = l[0]; n.loopEnd = l[1] }
+    n.connect(s.g); n.start(when, off); s.src = n;
+  }
+  P.t0 = when - off; P.playing = true;
+  if (!ticking) { ticking = true; requestAnimationFrame(tick) }
+}
+function plPause(P) { P.pos = plPos(P); plHalt(P); P.playing = false; plUi(P) }
+function plSeek(P, t) { P.pos = t; if (P.playing) plPlay(P, t); plUi(P) }
+function plStopAll() { for (const k in PL) { plHalt(PL[k]); delete PL[k] } }
+function plUi(P) {
+  const t = plPos(P);
+  q(P, '[data-a=play]').textContent = P.playing ? '❚❚' : '▶';
+  q(P, '.cur').textContent = fmt(t);
+  if (!P.drag && P.dur) q(P, '.seek').value = t / P.dur * 1000;
+  P.el.querySelectorAll('.ph').forEach(i => i.style.left = (P.dur ? t / P.dur * 100 : 0) + '%');
+}
+function tick() {
+  let any = false;
+  for (const P of Object.values(PL)) {
+    if (P.playing && !lp(P) && ctx.currentTime - P.t0 >= P.dur) { plHalt(P); P.playing = false; P.pos = 0 }
+    any ||= P.playing; plUi(P);
+  }
+  if (any) requestAnimationFrame(tick); else ticking = false;
+}
+function plLoopUi(P) {
+  if (P.a != null && P.b != null && P.a > P.b) [P.a, P.b] = [P.b, P.a];
+  q(P, '.lt').textContent = lp(P) ? `${fmt(lp(P)[0])} – ${fmt(lp(P)[1])}` : '';
+  q(P, '[data-a=la]').classList.toggle('on', P.a != null); q(P, '[data-a=lb]').classList.toggle('on', P.b != null);
+  if (P.playing) plPlay(P, plPos(P));
+}
+// key: Python renders the non-drum stems (Rubber Band); the page swaps every buffer at the current position
+function plKey(P, st) {
+  P.want = Math.max(-12, Math.min(12, st));
+  q(P, '.kv').textContent = (P.want > 0 ? '+' : '') + P.want;
+  if (!P.want || P.keys[P.want]) return plSwap(P, P.want);
+  q(P, '.ks').textContent = 'Rendering…'; api().practice_key(P.f, P.want);
+}
+function plSwap(P, st) {
+  P.key = st; P.stems.forEach((s, i) => s.buf = st ? P.keys[st][i] : s.orig);
+  q(P, '.ks').textContent = '';
+  if (P.playing) plPlay(P, plPos(P));
+}
+async function onPractice(f, st, pct, urls) {
+  const P = PL[f]; if (!P || st !== P.want) return;
+  const ks = q(P, '.ks');
+  if (pct < 0) { ks.textContent = '⚠ ' + urls; return }
+  if (pct < 100) { ks.textContent = `Rendering ${pct}%`; return }
+  ks.textContent = 'Loading…';
+  try {
+    const bufs = await Promise.all(P.stems.map(s => urls[s.path] ? fetchBuf(urls[s.path]) : s.orig));
+    if (st === P.want) { P.keys[st] = bufs; plSwap(P, st) }
+  } catch (err) { ks.textContent = '⚠ ' + (err.message || err) }
+}
+$('#results').onclick = async e => {
+  const r = e.target.closest('[data-reveal]'); if (r) return api().reveal(r.dataset.reveal);
+  const b = e.target.closest('button[data-a]'), el = e.target.closest('.pl'); if (!b || !el) return;
+  const P = PL[el.dataset.f], s = P.stems[+b.closest('.st')?.dataset.i], pos = plPos(P);
+  switch (b.dataset.a) {
+    case 'play': if (P.playing) plPause(P); else { Object.values(PL).forEach(o => o.playing && plPause(o)); plPlay(P) } plUi(P); break;
+    case 'mute': s.mute = !s.mute; plMix(P); break;
+    case 'solo': s.solo = !s.solo; plMix(P); break;
+    case 'la': P.a = pos; plLoopUi(P); break;
+    case 'lb': P.b = pos; plLoopUi(P); break;
+    case 'lc': P.a = P.b = null; plLoopUi(P); break;
+    case 'k-': plKey(P, P.want - 1); break;
+    case 'k+': plKey(P, P.want + 1); break;
+    case 'export': {
+      const ex = q(P, '.ex'); b.disabled = true; ex.textContent = 'Exporting…';
+      const m = await api().export_mix(P.f, { semitones: P.key, stems: P.stems.map(x => ({ path: x.path, gain: x.vol, pan: x.pan, mute: x.mute, solo: x.solo })) });
+      b.disabled = false;
+      ex.innerHTML = m.error ? `<span class="err">⚠ ${esc(m.error)}</span>` : `<div class="row"><small>✓ ${esc(base(m.path))}</small><button class="chip small" data-reveal="${esc(m.path)}">Show in Finder</button></div>`;
+    }
+  }
+};
+$('#results').oninput = e => {
+  const t = e.target, el = t.closest('.pl'); if (!el) return;
+  const P = PL[el.dataset.f];
+  if (t.classList.contains('seek')) { P.drag = true; q(P, '.cur').textContent = fmt(t.value / 1000 * P.dur); return }
+  const s = P.stems[+t.closest('.st')?.dataset.i];
+  if (t.dataset.a === 'vol') s.vol = t.value / 100; else if (t.dataset.a === 'pan') s.pan = t.value / 100; else return;
+  plMix(P);
+};
+$('#results').onchange = e => { const t = e.target, el = t.closest('.pl'); if (el && t.classList.contains('seek')) { const P = PL[el.dataset.f]; P.drag = false; plSeek(P, t.value / 1000 * P.dur) } };
+$('#results').ondblclick = e => { const t = e.target; if (t.dataset.a === 'pan') { t.value = 0; t.dispatchEvent(new Event('input', { bubbles: true })) } };

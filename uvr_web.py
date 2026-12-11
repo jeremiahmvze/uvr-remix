@@ -1,11 +1,17 @@
 """UVR Remix: web front end (pywebview window over HTML/CSS in gui_web/) on the UVR 6 engine.
 Settings are UVR 6's settings.json in ~/Library/Application Support/UVR Remix (remix/engine.py); separations run in
 a subprocess via uvr_cli.py. Launch: ~/.uvr6-venv/bin/python -W ignore uvr_web.py   (or double-click run_uvr.command)"""
-import glob, json, os, re, subprocess, sys, threading, webbrowser
+import atexit, glob, hashlib, json, mimetypes, os, re, secrets, shutil, subprocess, sys, threading, webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import xml.etree.ElementTree as ET
+import numpy as np
+import soundfile as sf
 import webview
 from remix import catalog, engine
 from remix.song_id import song_info
+import uvr6.constants as c
+from uvr6.settings.presets import PresetStore, SavedEnsemble
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(BASE)
@@ -40,15 +46,60 @@ def ableton_css(ask_path):
 """
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    files = {}  # token -> path: the only files this server will ever hand out
+
+    def handle_error(self, request, client_address):
+        pass  # the page closed a connection early
+
+
+class _Stems(BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.server.files.get(self.path[3:]) if self.path.startswith('/s/') else None
+        if not (path and os.path.isfile(path)):
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type', mimetypes.guess_type(path)[0] or 'application/octet-stream')
+        self.send_header('Content-Length', str(os.path.getsize(path)))
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.end_headers()
+        with open(path, 'rb') as f:
+            shutil.copyfileobj(f, self.wfile)
+
+    def log_message(self, *a):
+        pass
+
+
+def stem_label(path):
+    """'<Artist - Title>_(Vocals).wav' -> 'Vocals' (the last (...) group, else the file name)."""
+    name = os.path.splitext(os.path.basename(path))[0]
+    return (re.findall(r'_\(([^)]*)\)', name) or [name])[-1]
+
+
+def probe(path):
+    """(sample rate, frames) of an audio file."""
+    try:
+        i = sf.info(path)
+        return i.samplerate, i.frames
+    except Exception:
+        from uvr6.audio import load_audio
+        y, sr = load_audio(path, sr=None, mono=False)
+        return int(sr), y.shape[-1]
+
+
 class Api:
     def __init__(self):
         self._window = None
         self._proc = None
+        self._srv = None
+        self._results = {}  # result folder -> its stem files (set when a run reports done)
+        self._keys = {}  # (folder, semitones) -> {stem path: rendered path}, for the session
+        self._pk = {}  # folder -> id of the newest practice request (older renders cancel)
+        self._tmp = None
+        self._ps = PresetStore(PATHS)
         self._s = self._load()
         self._s['input_paths'] = []  # every launch starts with an empty input list; all other settings carry over
-        if self._s.get('chosen_process_method') == 'Ensemble Mode':
-            # ponytail: the web UI can't build ensembles, so a saved one would just error on Start; keep it if that changes
-            self._s['chosen_process_method'] = ''
         if not os.path.isdir(os.path.dirname(self._s.get('export_path') or '/nonexistent/x')):
             self._s['export_path'] = os.path.expanduser('~/Music/UVR Remix')  # fresh install, or a path from another Mac
         os.makedirs(self._s['export_path'], exist_ok=True)
@@ -87,7 +138,7 @@ class Api:
             'settings': {k: s.get(k) for k in ('export_path', 'save_format', 'is_gpu_conversion', 'model_sample_mode', 'model_sample_mode_duration',
                                                'is_primary_stem_only', 'is_secondary_stem_only', 'chosen_process_method', 'mp3_bit_set', 'wav_type_set')},
             'inputs': [p for p in (s.get('input_paths') or ()) if os.path.isfile(p)],
-            'current': current, 'models': self._models,
+            'current': current, 'models': self._models, 'ens': self._ens_state(),
             'presets': self._presets(), 'active_preset': self._p.get('preset'), 'modified': self._modified(),
             'skins': sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(SKINS, '*.css'))),
             'skin': self._p.get('skin', 'tomato'), 'live_themes': [os.path.basename(t)[:-4] for t in themes],
@@ -105,6 +156,53 @@ class Api:
         self._s[m['setting']] = m['value']
         self._s['is_primary_stem_only'] = self._s['is_secondary_stem_only'] = False
         self._save()
+        return self.state()
+
+    # ---- ensembles (UVR 6 saved ensembles, same files as UVR 6's own window) ----
+    def _ens_state(self):
+        from uvr6.audio import ensemble_algorithms as EA
+        from uvr6.cli import STEM_PAIRS
+        saved = {}
+        for n in self._ps.list_ensembles():
+            e = self._ps.load_ensemble(n)
+            if e:
+                saved[n] = {'pair': e.ensemble_main_stem, 'algo': e.ensemble_type, 'models': e.selected_models, 'weights': e.model_weights}
+        return {'saved': saved, 'pairs': list(STEM_PAIRS), 'single': [c.FOUR_STEM_ENSEMBLE, c.MULTI_STEM_ENSEMBLE],
+                'algos': [[a, EA.label(a)] for a in EA.ALGORITHMS], 'combos': [[p, EA.pair_label(p)] for p in EA.PAIRS],
+                'weighted': [x for x in (*EA.ALGORITHMS, *EA.PAIRS) if EA.uses_weights(x)], 'weight': [EA.MIN_WEIGHT, EA.MAX_WEIGHT]}
+
+    def set_mode(self, ensemble):
+        method = self._s.get('chosen_process_method')
+        if ensemble and method != 'Ensemble Mode':
+            self._prefs(single_method=method)
+        self._s['chosen_process_method'] = 'Ensemble Mode' if ensemble else (self._p.get('single_method') or 'MDX-Net')
+        self._save()
+        return self.state()
+
+    def _save_ensemble(self, e):
+        """Validate and store the working ensemble {name, pair, algo, models, weights}. Returns an error text or ''."""
+        from uvr6.audio import ensemble_algorithms as EA
+        from uvr6.cli import STEM_PAIRS
+        name, pair, algo = (e.get('name') or '').strip(), e.get('pair'), e.get('algo')
+        models = list(dict.fromkeys(e.get('models') or ()))
+        if not name:
+            return 'Name the ensemble first'
+        if pair not in STEM_PAIRS:
+            return f'Unknown stem pair: {pair}'
+        if algo not in (EA.ALGORITHMS if pair in (c.FOUR_STEM_ENSEMBLE, c.MULTI_STEM_ENSEMBLE) else EA.PAIRS):
+            return f'Unknown algorithm: {algo}'
+        if len(models) < 2:
+            return 'Tick at least two models for an ensemble'
+        weights = EA.clean_weights(e.get('weights') or {}) if EA.uses_weights(algo) else {}
+        self._ps.save_ensemble(SavedEnsemble(name, pair, algo, models, weights))
+        return ''
+
+    def ensemble_save(self, e):
+        err = self._save_ensemble(e)
+        return {'error': err} if err else self.state()
+
+    def ensemble_delete(self, name):
+        self._ps.delete_ensemble(name)
         return self.state()
 
     def song_info(self, path):
@@ -185,20 +283,33 @@ class Api:
         webbrowser.open(url)
 
     # ---- separation ----
-    def run(self, demucs_stems=None):
+    def run(self, demucs_stems=None, ensemble=None):
+        """Start a separation. True = started, False = one is already running, text = what to fix first."""
         if self._proc and self._proc.poll() is None:
             return False
         args = [sys.executable, '-W', 'ignore', os.path.join(BASE, 'uvr_cli.py'), *self._s.get('input_paths', ()), '--json']
-        if self._s.get('chosen_process_method') == 'Demucs':
+        if ensemble:
+            err = self._save_ensemble(ensemble)
+            if err:
+                return err
+            self.set('chosen_process_method', 'Ensemble Mode')
+            args += ['--model', 'Ensemble:' + ensemble['name'].strip()]
+        elif self._s.get('chosen_process_method') == 'Ensemble Mode':
+            return 'Build an ensemble first'
+        elif self._s.get('chosen_process_method') == 'Demucs':
             self.set('demucs_stems', demucs_stems or 'All Stems')
         self._proc = subprocess.Popen(args, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
         def pump(proc=self._proc):
             for line in proc.stdout:
                 try:
-                    self._js('UVR.onRun', json.loads(line))
+                    ev = json.loads(line)
                 except ValueError:
-                    pass  # library noise on stdout
+                    continue  # library noise on stdout
+                if isinstance(ev, dict):
+                    if ev.get('done'):
+                        self._register(ev)
+                    self._js('UVR.onRun', ev)
             code = proc.wait()
             self._js('UVR.onRun', {'exit': code})
         threading.Thread(target=pump, daemon=True).start()
@@ -207,6 +318,109 @@ class Api:
     def stop(self):
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
+
+    # ---- finished results: stem server, practice keys, export mix ----
+    def _url(self, path):
+        if not self._srv:
+            self._srv = _Server(('127.0.0.1', 0), _Stems)
+            threading.Thread(target=self._srv.serve_forever, daemon=True).start()
+        files = self._srv.files
+        tok = next((t for t, p in files.items() if p == path), None) or secrets.token_urlsafe(16)
+        files[tok] = path
+        return f'http://127.0.0.1:{self._srv.server_address[1]}/s/{tok}'
+
+    def _register(self, ev):
+        """A run is done: remember each result folder's stems and give the page a URL for each."""
+        ev['stems'] = []
+        for p in ev.get('outputs', ()):
+            if os.path.isfile(p) and not re.search(r'_Outputs_\d+$', os.path.dirname(p)):  # an ensemble's per-model files are not a result
+                self._results.setdefault(os.path.dirname(p), []).append(p)
+                ev['stems'].append({'path': p, 'name': stem_label(p), 'url': self._url(p)})
+
+    def _key_files(self, folder, st, cancel=None, progress=None):
+        """{stem path: rendered file} for one key of one result folder (drums are never moved). Cached per session."""
+        from uvr6.ui.player import practice as P
+        if (folder, st) not in self._keys:
+            if not self._tmp:
+                self._tmp = P.session_folder()
+                atexit.register(shutil.rmtree, self._tmp, True)
+            out = os.path.join(self._tmp, hashlib.md5(folder.encode()).hexdigest()[:8], str(st))
+            os.makedirs(out, exist_ok=True)
+            stems = [p for p in self._results[folder] if not P.is_drum_stem(stem_label(p))]
+            part, lock = [0.0] * len(stems), threading.Lock()
+
+            def one(i, p):
+                def report(f):
+                    with lock:
+                        part[i] = f
+                        progress and progress(sum(part) / len(part))
+                sr, n = probe(p)
+                return p, P.render_stem(p, os.path.join(out, os.path.splitext(os.path.basename(p))[0] + '.wav'), sr, n, st,
+                                        P.is_vocal_stem(stem_label(p)), cancel, report)
+            with ThreadPoolExecutor(P.workers_for(max([probe(p)[1] for p in stems] or [1]), len(stems))) as ex:
+                self._keys[folder, st] = dict(ex.map(lambda a: one(*a), enumerate(stems)))
+        return self._keys[folder, st]
+
+    def practice_key(self, folder, semitones):
+        """Render the non-drum stems of a result folder in another key; the page hears back through UVR.onPractice(folder, st, pct, urls)."""
+        from uvr6.ui.player import practice as P
+        st = P.clamp_semitones(semitones)
+        if folder not in self._results or not st:
+            return False
+        mine = self._pk[folder] = self._pk.get(folder, 0) + 1  # a newer request cancels this render
+
+        def cancel():
+            if self._pk.get(folder) != mine:
+                raise P.RenderCancelled()
+
+        def work():
+            last = [-1]
+
+            def progress(f):
+                if round(f * 99) != last[0]:
+                    last[0] = round(f * 99)
+                    self._js('UVR.onPractice', folder, st, last[0])
+            try:
+                files = self._key_files(folder, st, cancel, progress)
+                self._js('UVR.onPractice', folder, st, 100, {src: self._url(f) for src, f in files.items()})
+            except P.RenderCancelled:
+                pass
+            except Exception as e:
+                self._js('UVR.onPractice', folder, st, -1, str(e))
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def export_mix(self, folder, mix):
+        """Sum the stems as the page plays them ({stems: [{path, gain, pan, mute, solo}], semitones}) into
+        <song>_(Mix).wav beside them. Returns {'path'} or {'error'}."""
+        from uvr6.ui.player import practice as P
+        from uvr6.ui.player.export import unique_path
+        from uvr6.ui.player.mixer import pan_gains
+        try:
+            st = P.clamp_semitones(mix.get('semitones', 0))
+            rows = [r for r in mix.get('stems', ()) if r.get('path') in self._results.get(folder, ())]
+            solo = any(r.get('solo') for r in rows)
+            rows = [r for r in rows if (r.get('solo') if solo else not r.get('mute'))]
+            if not rows:
+                return {'error': 'Nothing is audible: un-mute a stem first'}
+            files = self._key_files(folder, st) if st else {}
+            sr = probe(files.get(rows[0]['path'], rows[0]['path']))[0]
+            parts = []
+            for r in rows:
+                p = files.get(r['path'], r['path'])
+                y = P._read_stem(p, sr, probe(p)[1])
+                left, right = pan_gains(float(r.get('pan', 0)), False)
+                parts.append(y * (np.array([left, right], dtype=np.float32) * np.float32(r.get('gain', 1))))
+            out = np.zeros((max(len(y) for y in parts), 2), dtype=np.float32)
+            for y in parts:
+                out[:len(y)] += y
+            song = re.sub(r'_\([^)]*\)$', '', os.path.splitext(os.path.basename(rows[0]['path']))[0])
+            name = f'{song}_(Mix).wav' if not st else P.transposed_mix_name(os.path.join(folder, song), 'WAV', st)
+            path = unique_path(os.path.join(folder, name))
+            sf.write(path, out, sr, subtype='FLOAT', format='WAV')  # float: a hot mix never clips
+            return {'path': path}
+        except Exception as e:
+            return {'error': str(e)}
 
     # ---- models ----
     def download(self, mid):
