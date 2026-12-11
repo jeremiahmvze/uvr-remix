@@ -16,7 +16,8 @@ PRESETS = str(PATHS.saved_settings_dir)
 PREFS = str(engine.HOME / 'web_prefs.json')
 LIVE_THEMES = '/Applications/Ableton Live*.app/Contents/App-Resources/Themes/*.ask'
 NOT_IN_PRESETS = {'input_paths', 'lastDir', 'DualBatch_inputPaths', 'user_code', 'export_path', 'help_hints_var'}
-METHOD = {'VR': 'VR Architecture', 'MDX-Net': 'MDX-Net', 'MDX23C': 'MDX-Net', 'Demucs': 'Demucs'}
+METHOD = {'VR': 'VR Architecture', 'Demucs': 'Demucs', **dict.fromkeys(
+    ('MDX-Net', 'MDX23C', 'BS-Roformer', 'Mel-Roformer', 'Roformer', 'SubRoformer', 'SCNet', 'Bandit', 'DBS-BSRNN'), 'MDX-Net')}
 AUDIO = ('wav', 'mp3', 'm4a', 'flac', 'aiff', 'aif', 'ogg', 'opus', 'wma', 'aac', 'alac', 'mp4')
 
 
@@ -68,7 +69,7 @@ class Api:
             self._window.evaluate_js(f'{fn}({",".join(json.dumps(a) for a in args)})')
 
     def _refresh_lists(self):
-        catalog.download_checks(refresh=True)
+        catalog.refresh()
         self._models = catalog.build()
         self._js('UVR.reload')
 
@@ -218,6 +219,18 @@ class Api:
                 self._js('UVR.onDownload', mid, 'done')
             except Exception as e:
                 self._js('UVR.onDownload', mid, 'error: ' + str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def install_hf(self, url):
+        """Install a model from a Hugging Face page link (UVR 6's uvr.json card flow)."""
+        def work():
+            try:
+                catalog.install_hf(url.strip(), lambda p: self._js('UVR.onDownload', 'hf', round(p)))
+                self._models = catalog.build()
+                self._js('UVR.onDownload', 'hf', 'done')
+                self._js('UVR.reload')
+            except Exception as e:
+                self._js('UVR.onDownload', 'hf', 'error: ' + str(e))
         threading.Thread(target=work, daemon=True).start()
 
     def card(self, mid):

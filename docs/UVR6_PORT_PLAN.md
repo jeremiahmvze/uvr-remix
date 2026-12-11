@@ -103,3 +103,37 @@ In-process `uvr6` API, inside a short-lived runner subprocess:
   (ensembles in `Ensemble - <name>/`, with per-model outputs in a `<name>_Outputs_<time>` subfolder). The web API ran
   choose model → preset save/delete → run → done; the pywebview window starts clean.
 - Known: UVR 6 writes stems with mode 600 (its atomic temp files). Harmless for one user.
+
+## Stage 3 design: ensemble weights, Finished Results, Practice
+UVR 6's player (`uvr6/ui/player`) is Qt. Remix keeps its own web UI, so it reuses UVR 6's Qt-free pieces and plays audio
+with Web Audio in the page:
+- **Stem serving:** `uvr_web.py` starts a `ThreadingHTTPServer` on 127.0.0.1 (random port) that serves only files
+  registered after a run (`/s/<token>`, `Access-Control-Allow-Origin: *`). The page `fetch`es and `decodeAudioData`s
+  each stem. No base64 over the pywebview bridge.
+- **Mixer (JS):** one `AudioBufferSourceNode → GainNode → StereoPannerNode → master` per stem. All sources start at the
+  same `ctx.currentTime` offset. Mute, solo, volume and pan are node parameters. Seeking restarts every source at the new
+  offset. The per-stem waveform is drawn on a canvas from the buffer's peaks.
+- **Practice:** loop A/B uses `source.loop/loopStart/loopEnd` on every source. Key change (−12…+12) never happens in real
+  time, as in UVR 6: Python renders each non-drum stem with `uvr6.ui.player.practice.render_stem` (Rubber Band R2;
+  vocals keep formants, drums are never transposed) into a per-session temp folder, then the page swaps every buffer at
+  the current position. Renders are cached per (folder, semitones) for the session.
+- **Export Mix:** Python sums the stems as heard (gain, pan with UVR 6's equal-power law, mute/solo, current key) with
+  numpy and writes `<Artist - Title>_(Mix).<fmt>`, or `practice.transposed_mix_name` when the key is moved, beside the stems.
+  Stems on disk are never changed.
+- **Ensemble builder (model card):** a Single / Ensemble switch. Ensemble mode offers the stem pair (`uvr6.cli.STEM_PAIRS`),
+  the algorithm (`ensemble_algorithms.PAIRS`, or `ALGORITHMS` for 4-stem/multi-stem), the installed models with a tick
+  and a 1–10 weight (enabled only when `ensemble_algorithms.uses_weights(algorithm)`), and saved-ensemble chips
+  (`PresetStore.list/load/save/delete_ensemble`). Start saves the working ensemble and runs `--model Ensemble:<name>`.
+
+## Stage 2 result: models
+- `remix/catalog.py` rebuilt on `uvr6.models.catalog.load_catalog` (online → cache → bundled) joined to the registry;
+  downloads via UVR 6's `ModelDownloader` (weights + yaml, resumable, verified). 158 models: VR 33, MDX-Net 30, MDX23C 3,
+  BS-Roformer 21, Mel-Roformer 14, Roformer 12, SubRoformer 2, SCNet 8, Bandit 2, DBS-BSRNN 1, Demucs 25, plus
+  MedleyVox / AudioSR / UniverSR / Historical Denoiser (tool models, `setting=None`, "Used by the audio tools").
+- Scores re-pulled from python-audio-separator's models-scores.json (87 models, no change from v1's file); matched by file stem (62 hit).
+- Install from Hugging Face (field above the Models table) via `uvr6.models.hf_install`. Only error paths were tested;
+  no public repo with a `uvr.json` card was found to test a real install.
+- Tested by download + run on a real song: 4S-SCNet-Starrytong (42 MB, 10 s), Cinematic-Bandit-Plus (149 MB, 76 s),
+  Mel-Roformer voc_fv7 (490 MB, 43 s).
+- Apollo: UVR 6 ships no Apollo download list (only the source repo link), so Apollo models arrive via HF card / manual install.
+- Done by: Sonnet subagent (default effort; spawned before the effort guidance arrived).

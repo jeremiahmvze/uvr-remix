@@ -123,7 +123,7 @@ function scoreBars(m) {
 }
 function renderModelCard() {
   const m = cur();
-  const usable = S.models.filter(x => x.installed);
+  const usable = S.models.filter(x => x.installed && x.setting);
   const group = (k, t) => `<optgroup label="${t}">${usable.filter(x => x.kind === k).map(x => `<option value="${esc(x.id)}" ${x.id === S.current ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`;
   $('#model').innerHTML = `<div style="flex:1;min-width:0">
       ${m ? badges(m) : S.settings.chosen_process_method ? `<span class="badge warn">${esc(S.settings.chosen_process_method)}</span>` : ""}
@@ -197,7 +197,7 @@ $('#results').onclick = e => { const b = e.target.closest('[data-reveal]'); if (
 const GROUPS = [
   ['show', 'Show', [['installed', 'Installed'], ['download', 'Not installed']]],
   ['kind', 'Kind', [['separation', 'Separation'], ['utility', 'Utility']]],
-  ['arch', 'Architecture', [['MDX23C', 'MDX23C'], ['MDX-Net', 'MDX-Net'], ['Demucs', 'Demucs'], ['VR', 'VR']]],
+  ['arch', 'Architecture', ['BS-Roformer', 'Mel-Roformer', 'Roformer', 'SubRoformer', 'SCNet', 'Bandit', 'DBS-BSRNN', 'MDX23C', 'MDX-Net', 'Demucs', 'VR', 'Apollo', 'UniverSR', 'AudioSR', 'MedleyVox', 'Historical Denoiser'].map(a => [a, a])],
   ['stem', 'Has stem', STEMS.map(k => [k, LABEL[k]])],
 ];
 const isOn = (g, k) => g === 'stem' ? !!F.stem[k] : F[g][k] !== false;
@@ -257,8 +257,10 @@ $('#table').onclick = e => {
   const r = e.target.closest('[data-id]'); if (r) { sel = r.dataset.id; renderModels() }
 };
 $('#table').ondblclick = e => { const r = e.target.closest('[data-id]'); const m = r && S.models.find(x => x.id === r.dataset.id); if (m?.installed) useModel(m.id) };
+$('#hf-go').onclick = () => { const u = $('#hf-url').value.trim(); if (!u) return; $('#hf-status').textContent = 'Installing… 0 %'; $('#hf-go').disabled = true; api().install_hf(u) };
 function download(id) { dl[id] = 0; api().download(id); renderModels() }
 function onDownload(id, p) {
+  if (id === 'hf') { const t = typeof p === 'number' ? `Installing… ${p} %` : p === 'done' ? 'Installed ✓' : p; $('#hf-status').textContent = t; $('#hf-go').disabled = typeof p === 'number'; if (typeof p === 'string' && p !== 'done') status(t, true); return }
   if (p === 'done') { delete dl[id]; reload(); return }
   dl[id] = typeof p === 'number' ? p : p; if (typeof p === 'string') status(`Download failed: ${p}`, true);
   renderModels();
@@ -270,7 +272,7 @@ function renderDetail() {
   const metrics = STEMS.filter(k => m.scores[k] != null).map(k => `<div class="inner"><strong>${m.scores[k]}</strong>${ABBR[k]} · #${ranks[k].indexOf(m.id) + 1}</div>`).join('');
   const c = cards[m.id];
   if (!c) api().card(m.id).then(x => { cards[m.id] = x; if (sel === m.id) renderDetail() });
-  const action = m.installed ? (m.id === S.current ? '<button class="use inner" disabled>✓ In use</button>' : `<button class="use btn-accent" data-use="${esc(m.id)}">Use this model</button>`)
+  const action = m.installed ? (!m.setting ? '<button class="use inner" disabled>Used by the audio tools</button>' : m.id === S.current ? '<button class="use inner" disabled>✓ In use</button>' : `<button class="use btn-accent" data-use="${esc(m.id)}">Use this model</button>`)
       : dl[m.id] != null ? `<button class="use inner" disabled>Downloading… ${typeof dl[m.id] === 'number' ? dl[m.id] + ' %' : ''}</button>` : `<button class="use btn-accent" data-get="${esc(m.id)}">↓ Download</button>`;
   el.innerHTML = `<div>${badges(m)}</div><h2>${esc(m.name)}</h2>
     <div class="kv"><b>Stems</b><span>${esc(m.stems.join(', '))}</span>${m.purpose ? `<b>Use</b><span>${esc(m.purpose)}</span>` : ''}

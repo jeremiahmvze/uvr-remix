@@ -1,43 +1,51 @@
-"""Unified model catalog for the web UI: every UVR model (installed + downloadable) in one list, with kind,
-stems, benchmark SDR (remix/data/model_scores.json), source link and a short card, plus model downloads.
-Only models this app can download or already has are listed. No Tk here; runs in the web UI process."""
-import html, json, os, re, threading, time, urllib.request
+"""Unified model catalog for the web UI, built on UVR 6: its Download Center list (download_checks + model catalog
+metadata, uvr6.models.catalog) joined to the installed models (uvr6.models.registry), with kind, stems, benchmark SDR
+(remix/data/model_scores.json), source link and a short card. Downloads go through uvr6.models.download, and
+Hugging Face links through uvr6.models.hf_install. No Tk/Qt here; runs in the web UI process."""
+import html, json, os, re, threading, urllib.request
 
+from remix import engine
 from remix.engine import HOME
+from uvr6.models.registry import ARCH_FOLDERS
 GUI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')  # model_scores.json
-CACHE = str(HOME / 'web_cache')
-MODELS = os.environ.get('UVR_MODELS_DIR') or str(HOME / 'models')
-VR_DIR = os.path.join(MODELS, 'VR_Models')
-MDX_DIR = os.path.join(MODELS, 'MDX_Net_Models')
-MDX_C_CONFIGS = os.path.join(MDX_DIR, 'model_data', 'mdx_c_configs')
-DEMUCS_DIR = os.path.join(MODELS, 'Demucs_Models')
-DEMUCS_NEW_DIR = os.path.join(DEMUCS_DIR, 'v3_v4_repo')
-DOWNLOAD_CHECKS = 'https://raw.githubusercontent.com/TRvlvr/application_data/main/filelists/download_checks.json'
-NORMAL_REPO = 'https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/'
-MDX23_CONFIGS = 'https://raw.githubusercontent.com/TRvlvr/application_data/main/mdx_model_data/mdx_c_configs/'
 UA = {'User-Agent': 'UVR-fork-model-catalog'}
-os.makedirs(CACHE, exist_ok=True)
+SETTING = {'VR Arc': 'vr_model', 'MDX-Net': 'mdx_net_model', 'Demucs': 'demucs_model'}  # registry arch -> setting
+# registry archs that are not separation models (used by audio tools later)
+TOOL_ARCHS = ('Apollo', 'MedleyVox', 'UniverSR', 'AudioSR', 'Historical Denoiser', 'MIDI')
 
-SOURCES = {  # arch -> (page people open, raw text we pull the card from)
-    'VR': ('https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models', None),
-    'MDX-Net': ('https://github.com/TRvlvr/model_repo/releases/tag/all_public_uvr_models', None),
-    'MDX23C': ('https://github.com/ZFTurbo/Music-Source-Separation-Training',
-               'https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/main/docs/pretrained_models.md'),
-    'Demucs': ('https://github.com/facebookresearch/demucs',
-               'https://raw.githubusercontent.com/facebookresearch/demucs/main/README.md'),
+SOURCES = {  # display family -> raw text the card is pulled from (others: the model catalog's own text)
+    'MDX23C': 'https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/main/docs/pretrained_models.md',
+    'Demucs': 'https://raw.githubusercontent.com/facebookresearch/demucs/main/README.md',
 }
 BLURB = {
     'VR': "UVR's original VR-architecture models: spectrogram CNNs. Light and quick; the go-to family for utility jobs (de-echo, de-noise, karaoke, backing vocals).",
     'MDX-Net': 'MDX-Net models trained by the UVR team from the Music Demixing Challenge architecture. Strong two-stem vocal / instrumental splits.',
     'MDX23C': "MDX23C: ZFTurbo's newer full-band TFC-TDF network. Higher quality than classic MDX-Net, slower and heavier.",
     'Demucs': "Demucs by Meta AI. v4 is a hybrid transformer that splits a mix into vocals, drums, bass and other (6-stem adds guitar and piano).",
+    'BS-Roformer': 'Band-Split RoPE Transformer: the current top family for vocal / instrumental and multi-stem separation. Heavy, very clean.',
+    'Mel-Roformer': 'Mel-Band RoPE Transformer: band-split on the mel scale; the other top family for vocals and instrumentals.',
+    'Roformer': 'Roformer-family transformer separation model.',
+    'SCNet': 'SCNet: sparse-compression network for 4-stem (vocals, drums, bass, other) separation.',
+    'Bandit': 'Bandit: band-split RNN for cinematic dialog / music / effects separation.',
+    'Apollo': 'Apollo: audio restoration (repairs lossy / band-limited audio). Used by the audio tools, not for separation.',
 }
-# (pattern, purpose, stems). First match wins; anything else is a vocal/instrumental separation model.
+# (pattern, purpose, stems). First match wins on the model name.
 UTILITY = [(r'de-?noise|noise', 'De-noise', ['Clean', 'Noise']), (r'crowd', 'Crowd removal', ['No crowd', 'Crowd']),
            (r'echo', 'De-echo / de-reverb', ['Dry', 'Echo']), (r'reverb', 'De-reverb', ['Dry', 'Reverb']),
            (r'kara', 'Karaoke: lead vs backing', ['Lead vocals', 'Backing + inst']), (r'bve', 'Backing vocals', ['Lead vocals', 'Backing vocals']),
            (r'drumsep', 'Drum split', ['Kick', 'Snare', 'Toms', 'Hi-hat', 'Cymbals']), (r'bleed', 'De-bleed', ['Clean', 'Bleed'])]
 SINGLE_STEM = [(r'_(vocals)$', 'Vocals'), (r'_(other)$', 'Other'), (r'_(bass)$', 'Bass'), (r'_(drums)$', 'Drums'), (r'wind', 'Wind inst')]
+TYPE_STEMS = {'Vocals': ['Vocals', 'Instrumental'], 'Instrumental': ['Instrumental', 'Vocals'], 'Vocals / Instrumental': ['Vocals', 'Instrumental'],
+              'Instrumental / Vocals': ['Instrumental', 'Vocals'], 'Multi-Stem': ['Vocals', 'Drums', 'Bass', 'Other'],
+              'Cinematic': ['Speech', 'Music', 'Effects']}  # any other model_type X (Drums, Guitar, ...) -> [X, 'Rest']
+UTILITY_TYPES = {'Karaoke': 'Karaoke: lead vs backing', 'Dereverb': 'De-reverb', 'Denoise': 'De-noise', 'Specialty': 'Specialty'}
+TOOL_PURPOSE = {'Apollo': 'Audio restoration', 'UniverSR': 'Super-resolution (upscale)', 'AudioSR': 'Super-resolution (upscale)',
+                'MedleyVox': 'Split overlapping singers', 'Historical Denoiser': 'Restore old recordings', 'MIDI': 'Transcription'}
+PAIR = {'Vocals': 'Instrumental', 'Instrumental': 'Vocals', 'Lead Vocals': 'Backing Vocals', 'Backing Vocals': 'Lead Vocals'}
+
+_catalog = None   # uvr6 Catalog of the last build(); entries by id for download() and card()
+_by_key = {}
+_lock = threading.Lock()
 
 
 def _json(path, default=None):
@@ -53,136 +61,162 @@ def _get(url, timeout=30):
         return r.read()
 
 
-def download_checks(refresh=False):
-    path = os.path.join(CACHE, 'download_checks.json')
-    if refresh or not os.path.isfile(path):
-        try:
-            data = json.loads(_get(DOWNLOAD_CHECKS))
-            with open(path, 'w') as f:
-                json.dump(data, f)
-        except Exception as e:
-            print('download list refresh failed:', e)
-    return _json(path, {})
+def refresh():
+    """Refetch UVR 6's download lists + model catalog from the network (cache/bundled copy when offline)."""
+    global _catalog
+    from uvr6.models.catalog import load_catalog
+    with _lock:
+        _catalog = load_catalog(engine.environment()[0], prefer_cache_seconds=0)[0]
+    return _catalog
 
 
-def fix_name(name, mapper):  # same rule as UVR.update_available_models
-    return next((new for old, new in mapper.items() if name in old), name)
+def _family(entry, metadata):
+    """Display family of a catalog entry: VR, MDX-Net, MDX23C, Demucs, BS-Roformer, Mel-Roformer, SCNet, Bandit, ..."""
+    from uvr6.models.families import catalog_family
+    n = catalog_family(entry, metadata).name
+    if n.startswith('Demucs'):
+        return 'Demucs'
+    if n.startswith('Bandit'):
+        return 'Bandit'
+    return {'Mel-Band Roformer': 'Mel-Roformer'}.get(n, n)
 
 
-def classify(arch, name):
+def _classify(arch, entry_type, name):
     low = name.lower()
+    if arch in TOOL_PURPOSE:
+        return 'utility', TOOL_PURPOSE[arch], []
     for pat, purpose, stems in UTILITY:
         if re.search(pat, low):
             return 'utility', purpose, stems
     if arch == 'Demucs':
         return 'separation', '', ['Vocals', 'Drums', 'Bass', 'Other'] + (['Guitar', 'Piano'] if '6s' in low else [])
+    if entry_type in UTILITY_TYPES:
+        return 'utility', UTILITY_TYPES[entry_type], ['Vocals', 'Instrumental']
     for pat, stem in SINGLE_STEM:
         if re.search(pat, low):
             return 'separation', '', [stem, 'Rest']
-    return 'separation', '', ['Vocals', 'Instrumental']
+    return 'separation', '', TYPE_STEMS.get(entry_type) or ([entry_type, 'Rest'] if entry_type else ['Vocals', 'Instrumental'])
 
 
-PAIR = {'Vocals': 'Instrumental', 'Instrumental': 'Vocals', 'Lead Vocals': 'Backing Vocals', 'Backing Vocals': 'Lead Vocals'}
-_hash_tables = {}
-
-
-def primary_stem(path, table_path):
-    """UVR identifies a model by the md5 of its last 10 MB and looks its stems up in model_data.json."""
-    try:
-        with open(path, 'rb') as f:
-            try:
-                f.seek(-10000 * 1024, 2)
-            except OSError:
-                f.seek(0)
-            h = __import__('hashlib').md5(f.read()).hexdigest()
-    except OSError:
+def _primary(registry, metadata, mf):
+    """[primary, secondary] stem of an installed VR / MDX model, from UVR's model tables (None when it has none)."""
+    if mf.arch not in ('VR Arc', 'MDX-Net'):
         return None
-    if table_path not in _hash_tables:
-        _hash_tables[table_path] = _json(table_path, {})
-    p = _hash_tables[table_path].get(h, {}).get('primary_stem')
+    try:
+        p = (metadata.lookup(mf.arch, registry.hash_of(mf.path)) or {}).get('primary_stem')
+    except Exception:
+        return None
     return [p, PAIR.get(p, p[3:] if p.startswith('No ') else 'No ' + p)] if p else None
+
+
+def _blurb(e, fam):
+    text = e.meta.short or BLURB.get(fam, '')
+    by = ' · '.join(x for x in (f'by {e.author}' if e.author else '', e.license_name and f'License: {e.license_name}') if x)
+    return f'{text} ({by})' if by and text else text or by
 
 
 def build():
     """Every model as a dict; `value` is what UVR's model setting expects (None if not installed/runnable)."""
-    dc = download_checks()
+    global _catalog
+    from uvr6.models.catalog import load_catalog
+    paths, registry, metadata, _ = engine.environment()
+    with _lock:
+        if _catalog is None:
+            _catalog = load_catalog(paths)[0]
+        cat = _catalog
+    registry.refresh()
+    by_path = {str(m.path): m for a in ARCH_FOLDERS for m in registry.models(a)}
     scores = _json(os.path.join(GUI, 'model_scores.json'), {})
-    mdx_map = _json(os.path.join(MDX_DIR, 'model_data', 'model_name_mapper.json'), {})
-    dem_map = _json(os.path.join(DEMUCS_DIR, 'model_data', 'model_name_mapper.json'), {})
     out, seen = [], set()
+    _by_key.clear()
 
-    def add(arch, label, files, installed, value, score_key, setting, dl):
-        name = label.split(': ', 1)[-1]
-        kind, purpose, stems = classify(arch, name + ' ' + score_key)
-        sc = scores.get(score_key, {})
-        primary = None
-        if installed and arch in ('VR', 'MDX-Net'):
-            d = VR_DIR if arch == 'VR' else MDX_DIR
-            primary = primary_stem(os.path.join(d, files[0]), os.path.join(d, 'model_data', 'model_data.json'))
-            stems = primary or stems
-        out.append(dict(id=f'{arch}:{name}', arch=arch, name=name, kind=kind, purpose=purpose, stems=stems, primary=primary,
-                        scores=sc, installed=installed, value=value if installed else None,
-                        setting=setting, files=files, download=dl, source=SOURCES[arch][0], blurb=BLURB[arch]))
-        seen.update(files)
+    def stem_scores(*names):  # scores are keyed by the model file's stem
+        return next((scores[n] for n in names if n in scores), {})
 
-    for label, f in dc.get('vr_download_list', {}).items():
-        add('VR', label, [f], os.path.exists(os.path.join(VR_DIR, f)), os.path.splitext(f)[0], os.path.splitext(f)[0], 'vr_model', {'vr': f})
-    mdx = {**dc.get('mdx_download_list', {}), **dc.get('mdx23c_download_list', {})}
-    for label, f in mdx.items():
-        cfg = None
-        if isinstance(f, dict):
-            f, cfg = next(iter(f.items()))
-        raw = f if f.endswith('.ckpt') else os.path.splitext(f)[0]
-        arch = 'MDX23C' if f.endswith('.ckpt') else 'MDX-Net'
-        add(arch, label, [f], os.path.exists(os.path.join(MDX_DIR, f)), fix_name(raw, mdx_map), os.path.splitext(f)[0],
-            'mdx_net_model', {'mdx': f, 'config': cfg})
-    for label, files in dc.get('demucs_download_list', {}).items():
-        newer = ' v3' in label or ' v4' in label
-        d = DEMUCS_NEW_DIR if newer else DEMUCS_DIR
-        main = next((k for k in files if k.endswith('.yaml')), next(iter(files)))
-        raw = os.path.splitext(main)[0]
-        add('Demucs', label, list(files), all(os.path.exists(os.path.join(d, k)) for k in files), fix_name(raw, dem_map), raw,
-            'demucs_model', {'demucs': files, 'dir': d})
-
-    # Installed files UVR's online list doesn't know about (custom/older models).
-    for d, arch, exts, setting in [(VR_DIR, 'VR', ('.pth',), 'vr_model'), (MDX_DIR, 'MDX-Net', ('.onnx', '.ckpt'), 'mdx_net_model')]:
-        for f in sorted(os.listdir(d)):
-            if f.endswith(exts) and f not in seen:
-                raw = f if f.endswith('.ckpt') else os.path.splitext(f)[0]
-                add('MDX23C' if f.endswith('.ckpt') else arch, raw, [f], True,
-                    fix_name(raw, mdx_map) if setting == 'mdx_net_model' else raw, os.path.splitext(f)[0], setting, None)
+    for e in cat.entries:
+        tool = e.arch in TOOL_PURPOSE
+        fam = e.arch if tool else _family(e, metadata)
+        dests = [str(f.dest_for(paths)) for f in e.files]
+        mf = next((by_path[d] for d in dests if d in by_path), None)
+        installed = mf is not None and e.is_installed(paths)
+        seen.update(dests)
+        kind, purpose, stems = _classify(e.arch if tool else fam, e.meta.model_type,
+                                         e.display_name + ' ' + ' '.join(f.name for f in e.files))
+        primary = _primary(registry, metadata, mf) if installed else None
+        files = [f.name for f in e.files]
+        key = e.model_id or e.key
+        out.append(dict(id=key, arch=fam, name=e.display_name, kind=kind, purpose=purpose, stems=primary or stems, primary=primary,
+                        scores=stem_scores(*(os.path.splitext(n)[0] for n in files if not n.endswith(('.yaml', '.yml', '.json'))), e.display_name),
+                        installed=installed, value=mf.display_name if installed else None, setting=None if tool else SETTING.get(e.arch),
+                        files=files, download={'key': e.key},
+                        source=e.source_url or e.repository_url or 'https://github.com/TRvlvr/model_repo', blurb=_blurb(e, fam)))
+        _by_key[key] = e
+    # Installed files UVR's lists don't know about (custom models, Hugging Face installs, older files).
+    for arch in ARCH_FOLDERS:
+        for mf in registry.models(arch):
+            if str(mf.path) in seen:
+                continue
+            tool = arch in TOOL_ARCHS
+            fam = arch if tool else 'VR' if arch == 'VR Arc' else 'Demucs' if arch == 'Demucs' else \
+                ('Roformer' if (metadata.lookup(arch, registry.hash_of(mf.path)) or {}).get('is_roformer') else
+                 'MDX23C' if mf.path.suffix == '.ckpt' else 'MDX-Net')
+            kind, purpose, stems = _classify(arch if tool else fam, '', mf.display_name)
+            primary = _primary(registry, metadata, mf)
+            out.append(dict(id=f'{arch}:{mf.display_name}', arch=fam, name=mf.display_name, kind=kind, purpose=purpose,
+                            stems=primary or stems, primary=primary, scores=stem_scores(mf.basename, mf.model_name), installed=True,
+                            value=mf.display_name, setting=None if tool else SETTING.get(arch), files=[mf.path.name], download=None,
+                            source='https://github.com/TRvlvr/model_repo', blurb=BLURB.get(fam, "Installed model not in UVR's download list.")))
     return out
 
 
 # ---------- downloads ----------
 def download(model, progress):
-    """Fetch a model's files into the fork's own models folders (never into the /Applications app)."""
-    dl = model['download']
-    jobs = []
-    if 'vr' in dl:
-        jobs = [(NORMAL_REPO + dl['vr'], os.path.join(VR_DIR, dl['vr']))]
-    elif 'mdx' in dl:
-        jobs = [(NORMAL_REPO + dl['mdx'], os.path.join(MDX_DIR, dl['mdx']))]
-        if dl.get('config'):
-            jobs.insert(0, (MDX23_CONFIGS + dl['config'], os.path.join(MDX_C_CONFIGS, dl['config'])))
-    elif 'demucs' in dl:
-        jobs = [(url, os.path.join(dl['dir'], k)) for k, url in dl['demucs'].items()]
-    for n, (url, dst) in enumerate(jobs):
-        if os.path.exists(dst):
-            continue
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        tmp = dst + '.part'
-
-        def hook(blocks, bs, total, n=n):
-            if total > 0:
-                progress(min(100, (n + blocks * bs / total) * 100 / len(jobs)))
-        try:
-            urllib.request.urlretrieve(url, tmp, hook)
-            os.replace(tmp, dst)
-        finally:
-            if os.path.exists(tmp):
-                os.remove(tmp)
+    """Fetch a model's files (weights + yaml configs, all or nothing, resumable, verified) into UVR 6's model folders,
+    then refresh its model tables the way the Download Center does. progress gets 0-100."""
+    from uvr6.models.catalog import refresh_model_tables
+    from uvr6.models.download import ModelDownloader
+    paths, registry, metadata, _ = engine.environment()
+    e = _by_key.get(model['id'])
+    if e is None:
+        raise ValueError('Not a downloadable model')
+    progress(0)
+    ModelDownloader().download(e, progress=lambda p: progress(min(100, p.overall_fraction * 100)))
+    refresh_model_tables(paths, metadata)  # tables + settings for models newer than UVR's bundled ones; never raises
+    registry.reload_name_mappers()
+    registry.refresh()
     progress(100)
+
+
+def install_hf(url, progress):
+    """Install a model from its Hugging Face page (a uvr.json card), the way UVR 6's Install tab does.
+    Returns the installed file name; raises ValueError with a plain sentence."""
+    from uvr6.models import hf_install as H, installer as I
+    paths, registry, metadata, _ = engine.environment()
+    try:
+        fetched = H.fetch_card(url)
+        model = fetched.chosen() or fetched.card.models[0]
+        H.check_model(fetched, model, paths)
+        downloaded = H.download_model(fetched, model, paths, progress=lambda p: progress(min(99, p.overall_fraction * 100)))
+        try:
+            prepared = H.prepare(downloaded, registry, metadata, paths)
+        except BaseException:
+            H.discard(downloaded)
+            raise
+        if prepared.existing.status == 'installed':
+            H.discard(downloaded)
+            raise ValueError(prepared.existing.message)
+        target = None
+        if prepared.existing.status == 'collision':
+            target = I.numbered_name(I.target_folder(paths, prepared.arch, prepared.kind, prepared.info.probe), prepared.name)
+        result = H.install_prepared(prepared, registry, metadata, paths, target_name=target)
+    except Exception as e:
+        raise ValueError(getattr(e, 'message', None) or str(e) or type(e).__name__) from e
+    if not result.ok:
+        raise ValueError(result.reason)
+    registry.reload_name_mappers()
+    registry.refresh()
+    progress(100)
+    return result.name
 
 
 # ---------- model cards ----------
@@ -190,9 +224,13 @@ _text_cache = {}
 
 
 def card(model):
-    """Short text pulled from the model's source page: lines that mention the model, else the family blurb."""
-    raw_url = SOURCES[model['arch']][1]
+    """Short text about the model: the model catalog's own description, plus lines from its source page that mention it."""
+    e = _by_key.get(model['id'])
     lines = []
+    if e is not None:
+        m = e.meta
+        lines += [t for t in (m.best_for, m.details, m.technical, *m.strengths) if t]
+    raw_url = SOURCES.get(model['arch'])
     if raw_url:
         try:
             if raw_url not in _text_cache:
@@ -203,16 +241,31 @@ def card(model):
                     ln = re.sub(r'!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)|[*`#|>]', r'\1', ln).strip()
                     if ln and ln not in lines:
                         lines.append(html.unescape(ln))
-        except Exception as e:
-            print('card fetch failed:', e)
+        except Exception as ex:
+            print('card fetch failed:', ex)
     return {'blurb': model['blurb'], 'lines': lines[:6], 'source': model['source']}
 
 
-if __name__ == '__main__':  # self-check: catalog builds, values match UVR naming, no non-downloadable models
+if __name__ == '__main__':  # self-check: catalog covers UVR 6's list, known names resolve, every installed value resolves
+    from uvr6.cli import _resolve_models
+    registry = engine.environment()[1]
     cat = build()
-    ids = {m['id']: m for m in cat}
-    assert ids['MDX-Net:UVR-MDX-NET Inst HQ 4']['value'] == 'UVR-MDX-NET Inst HQ 4', ids['MDX-Net:UVR-MDX-NET Inst HQ 4']
-    assert ids['Demucs:htdemucs_ft']['installed'] and ids['Demucs:htdemucs_ft']['value'] == 'v4 | htdemucs_ft'
-    assert ids['MDX-Net:UVR-MDX-NET Crowd HQ 1 By Aufr33']['kind'] == 'utility'
-    assert all(m['arch'] != 'Roformer' for m in cat)
-    print(len(cat), 'models;', sum(m['installed'] for m in cat), 'installed; ok')
+    assert len({m['id'] for m in cat}) == len(cat), 'duplicate ids'
+    listed = _json(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'uvr6', 'data', 'model_catalog.json'))['models']
+    assert len(cat) >= len([m for m in listed if m.get('download')]) and len(cat) >= len(listed), (len(cat), len(listed))
+    METHOD = {'vr_model': 'VR Architecture', 'mdx_net_model': 'MDX-Net', 'demucs_model': 'Demucs'}
+    for name, setting in (('UVR-MDX-NET Inst HQ 5', 'mdx_net_model'), ('v4 | htdemucs_ft', 'demucs_model')):
+        m = next(m for m in cat if m['value'] == name)
+        assert m['setting'] == setting and m['installed'], m
+        assert not _resolve_models(registry, METHOD[setting], [name])[1]
+    bs = next(m for m in cat if m['arch'] == 'BS-Roformer')
+    assert bs['setting'] == 'mdx_net_model' and bs['download'], bs
+    for fam in ('Mel-Roformer', 'SCNet', 'Bandit'):
+        assert any(m['arch'] == fam for m in cat), fam
+    for m in cat:
+        if m['installed'] and m['setting']:
+            assert not _resolve_models(registry, METHOD[m['setting']], [m['value']])[1], m['id']
+    arches = {}
+    for m in cat:
+        arches[m['arch']] = arches.get(m['arch'], 0) + 1
+    print(len(cat), 'models;', sum(m['installed'] for m in cat), 'installed;', arches, '; ok')
