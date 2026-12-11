@@ -1,0 +1,7 @@
+# UVR Remix front end, on top of requirements/base.txt + requirements/macos.txt:
+#   pip install -r requirements/base.txt -r requirements/macos.txt -r requirements/remix.txt
+pywebview>=6.2
+mutagen>=1.47
+Pillow>=10
+requests>=2.32
+shazamio>=0.9

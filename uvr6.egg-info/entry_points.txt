@@ -1,0 +1,3 @@
+[console_scripts]
+uvr6 = uvr6.app:main
+uvr6-cli = uvr6.cli:main

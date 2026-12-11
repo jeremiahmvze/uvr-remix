@@ -1,0 +1,343 @@
+{
+ "10_SP-UVR-2B-32000-1": {
+  "instrumental": 13.3,
+  "vocals": 7.5
+ },
+ "11_SP-UVR-2B-32000-2": {
+  "instrumental": 13.8,
+  "vocals": 7.3
+ },
+ "12_SP-UVR-3B-44100": {
+  "instrumental": 13.1,
+  "vocals": 7.5
+ },
+ "13_SP-UVR-4B-44100-1": {
+  "instrumental": 13.3,
+  "vocals": 7.8
+ },
+ "14_SP-UVR-4B-44100-2": {
+  "instrumental": 13.5,
+  "vocals": 8.0
+ },
+ "15_SP-UVR-MID-44100-1": {
+  "instrumental": 13.1,
+  "vocals": 7.5
+ },
+ "16_SP-UVR-MID-44100-2": {
+  "instrumental": 13.3,
+  "vocals": 7.4
+ },
+ "1_HP-UVR": {
+  "instrumental": 13.7,
+  "vocals": 7.9
+ },
+ "2_HP-UVR": {
+  "instrumental": 13.5,
+  "vocals": 8.2
+ },
+ "3_HP-Vocal-UVR": {
+  "instrumental": 14.0,
+  "vocals": 8.2
+ },
+ "4_HP-Vocal-UVR": {
+  "instrumental": 13.6,
+  "vocals": 8.3
+ },
+ "5_HP-Karaoke-UVR": {
+  "instrumental": 12.2,
+  "vocals": 5.2
+ },
+ "6_HP-Karaoke-UVR": {
+  "instrumental": 13.0,
+  "vocals": 4.6
+ },
+ "7_HP2-UVR": {
+  "instrumental": 13.5,
+  "vocals": 8.3
+ },
+ "8_HP2-UVR": {
+  "instrumental": 13.5,
+  "vocals": 8.2
+ },
+ "9_HP2-UVR": {
+  "instrumental": 13.7,
+  "vocals": 8.0
+ },
+ "Kim_Inst": {
+  "instrumental": 15.5,
+  "vocals": 9.1
+ },
+ "Kim_Vocal_1": {
+  "instrumental": 15.5,
+  "vocals": 10.1
+ },
+ "Kim_Vocal_2": {
+  "instrumental": 15.4,
+  "vocals": 10.2
+ },
+ "MDX23C-8KFFT-InstVoc_HQ": {
+  "instrumental": 15.8,
+  "vocals": 10.6
+ },
+ "MDX23C-8KFFT-InstVoc_HQ_2": {
+  "instrumental": 15.9,
+  "vocals": 10.5
+ },
+ "MDX23C_D1581": {
+  "instrumental": 15.5,
+  "vocals": 10.0
+ },
+ "MGM_HIGHEND_v4": {
+  "instrumental": 12.3,
+  "vocals": 6.9
+ },
+ "MGM_LOWEND_A_v4": {
+  "instrumental": 13.0,
+  "vocals": 7.0
+ },
+ "MGM_LOWEND_B_v4": {
+  "instrumental": 13.1,
+  "vocals": 7.5
+ },
+ "MGM_MAIN_v4": {
+  "instrumental": 12.4,
+  "vocals": 6.2
+ },
+ "MelBandRoformerBigSYHFTV1": {
+  "vocals": 12.3
+ },
+ "MelBandRoformerSYHFT": {
+  "vocals": 8.0
+ },
+ "MelBandRoformerSYHFTV2": {
+  "vocals": 8.6
+ },
+ "MelBandRoformerSYHFTV2.5": {
+  "vocals": 8.5
+ },
+ "MelBandRoformerSYHFTV3Epsilon": {
+  "vocals": 9.5
+ },
+ "UVR-BVE-4B_SN-44100-1": {
+  "instrumental": 7.7,
+  "vocals": 0.0
+ },
+ "UVR-MDX-NET-Inst_1": {
+  "instrumental": 15.2,
+  "vocals": 9.2
+ },
+ "UVR-MDX-NET-Inst_2": {
+  "instrumental": 15.3,
+  "vocals": 9.2
+ },
+ "UVR-MDX-NET-Inst_3": {
+  "instrumental": 15.3,
+  "vocals": 9.2
+ },
+ "UVR-MDX-NET-Inst_HQ_1": {
+  "instrumental": 15.4,
+  "vocals": 8.8
+ },
+ "UVR-MDX-NET-Inst_HQ_2": {
+  "instrumental": 15.3,
+  "vocals": 8.8
+ },
+ "UVR-MDX-NET-Inst_HQ_3": {
+  "instrumental": 15.4,
+  "vocals": 8.8
+ },
+ "UVR-MDX-NET-Inst_HQ_4": {
+  "instrumental": 15.5,
+  "vocals": 8.8
+ },
+ "UVR-MDX-NET-Inst_HQ_5": {
+  "instrumental": 15.3,
+  "vocals": 8.7
+ },
+ "UVR-MDX-NET-Inst_Main": {
+  "instrumental": 15.1,
+  "vocals": 8.5
+ },
+ "UVR-MDX-NET-Inst_full_292": {
+  "instrumental": 15.1,
+  "vocals": 8.5
+ },
+ "UVR-MDX-NET-Voc_FT": {
+  "instrumental": 15.4,
+  "vocals": 10.2
+ },
+ "UVR-MDX-NET_Inst_187_beta": {
+  "instrumental": 14.3,
+  "vocals": 8.5
+ },
+ "UVR-MDX-NET_Inst_82_beta": {
+  "instrumental": 14.3,
+  "vocals": 8.2
+ },
+ "UVR-MDX-NET_Inst_90_beta": {
+  "instrumental": 13.9,
+  "vocals": 8.1
+ },
+ "UVR-MDX-NET_Main_340": {
+  "instrumental": 15.4,
+  "vocals": 10.2
+ },
+ "UVR-MDX-NET_Main_390": {
+  "instrumental": 8.8,
+  "vocals": 4.5
+ },
+ "UVR-MDX-NET_Main_406": {
+  "instrumental": 15.3,
+  "vocals": 10.4
+ },
+ "UVR-MDX-NET_Main_427": {
+  "instrumental": 15.5,
+  "vocals": 10.2
+ },
+ "UVR-MDX-NET_Main_438": {
+  "instrumental": 15.3,
+  "vocals": 10.1
+ },
+ "UVR_MDXNET_1_9703": {
+  "instrumental": 15.0,
+  "vocals": 9.6
+ },
+ "UVR_MDXNET_2_9682": {
+  "instrumental": 15.0,
+  "vocals": 9.4
+ },
+ "UVR_MDXNET_3_9662": {
+  "instrumental": 15.0,
+  "vocals": 9.7
+ },
+ "UVR_MDXNET_9482": {
+  "instrumental": 14.9,
+  "vocals": 9.3
+ },
+ "UVR_MDXNET_KARA": {
+  "instrumental": 14.1,
+  "vocals": 5.6
+ },
+ "UVR_MDXNET_KARA_2": {
+  "instrumental": 14.8,
+  "vocals": 5.4
+ },
+ "UVR_MDXNET_Main": {
+  "instrumental": 15.4,
+  "vocals": 10.2
+ },
+ "bs_roformer_vocals_gabox": {
+  "instrumental": 17.2,
+  "vocals": 9.4
+ },
+ "hdemucs_mmi": {
+  "bass": 12.2,
+  "drums": 9.6,
+  "vocals": 10.2
+ },
+ "htdemucs": {
+  "bass": 11.6,
+  "drums": 9.4,
+  "vocals": 9.9
+ },
+ "htdemucs_6s": {
+  "bass": 10.1,
+  "drums": 8.5,
+  "vocals": 9.6
+ },
+ "htdemucs_ft": {
+  "bass": 12.0,
+  "drums": 10.0,
+  "vocals": 10.8
+ },
+ "kuielab_a_bass": {
+  "bass": 10.4,
+  "instrumental": 2.7
+ },
+ "kuielab_a_drums": {
+  "drums": 7.0,
+  "instrumental": 3.1
+ },
+ "kuielab_a_other": {
+  "instrumental": 2.9
+ },
+ "kuielab_a_vocals": {
+  "instrumental": 15.3,
+  "vocals": 9.6
+ },
+ "kuielab_b_bass": {
+  "bass": 9.9,
+  "instrumental": 2.7
+ },
+ "kuielab_b_drums": {
+  "drums": 7.1,
+  "instrumental": 3.2
+ },
+ "kuielab_b_other": {
+  "instrumental": 3.2
+ },
+ "kuielab_b_vocals": {
+  "instrumental": 15.1,
+  "vocals": 9.0
+ },
+ "mel_band_roformer_denoise_debleed_gabox": {
+  "instrumental": 5.8,
+  "vocals": -0.0
+ },
+ "mel_band_roformer_instrumental_becruily": {
+  "instrumental": 15.4,
+  "vocals": 10.8
+ },
+ "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956": {
+  "instrumental": 14.7,
+  "vocals": 8.4
+ },
+ "mel_band_roformer_karaoke_gabox": {
+  "instrumental": 16.4,
+  "vocals": 8.7
+ },
+ "mel_band_roformer_kim_ft_unwa": {
+  "vocals": 12.4
+ },
+ "melband_roformer_big_beta4": {
+  "vocals": 12.5
+ },
+ "melband_roformer_big_beta5e": {
+  "vocals": 12.4
+ },
+ "melband_roformer_inst_v1": {
+  "instrumental": 15.9,
+  "vocals": 9.8
+ },
+ "melband_roformer_inst_v1e": {
+  "instrumental": 15.8,
+  "vocals": 9.6
+ },
+ "melband_roformer_inst_v2": {
+  "instrumental": 16.1,
+  "vocals": 10.3
+ },
+ "melband_roformer_instvoc_duality_v1": {
+  "instrumental": 16.1,
+  "vocals": 11.0
+ },
+ "melband_roformer_instvox_duality_v2": {
+  "instrumental": 16.1,
+  "vocals": 11.0
+ },
+ "model_bs_roformer_ep_317_sdr_12.9755": {
+  "instrumental": 16.5,
+  "vocals": 11.8
+ },
+ "model_bs_roformer_ep_368_sdr_12.9628": {
+  "instrumental": 16.3,
+  "vocals": 12.1
+ },
+ "model_mel_band_roformer_ep_3005_sdr_11.4360": {
+  "instrumental": 15.1,
+  "vocals": 10.5
+ },
+ "vocals_mel_band_roformer": {
+  "vocals": 12.6
+ }
+}
