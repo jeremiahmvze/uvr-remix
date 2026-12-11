@@ -1,12 +1,12 @@
 """Unified model catalog for the web UI: every UVR model (installed + downloadable) in one list, with kind,
-stems, benchmark SDR (gui_data/model_scores.json), source link and a short card, plus model downloads.
+stems, benchmark SDR (remix/data/model_scores.json), source link and a short card, plus model downloads.
 Only models this app can download or already has are listed. No Tk here; runs in the web UI process."""
 import html, json, os, re, threading, time, urllib.request
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-GUI = os.path.join(BASE, 'gui_data')
-CACHE = os.path.join(GUI, 'web_cache')
-MODELS = os.environ.get('UVR_MODELS_DIR') or os.path.join(BASE, 'models')  # same rule as UVR.py
+from remix.engine import HOME
+GUI = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')  # model_scores.json
+CACHE = str(HOME / 'web_cache')
+MODELS = os.environ.get('UVR_MODELS_DIR') or str(HOME / 'models')
 VR_DIR = os.path.join(MODELS, 'VR_Models')
 MDX_DIR = os.path.join(MODELS, 'MDX_Net_Models')
 MDX_C_CONFIGS = os.path.join(MDX_DIR, 'model_data', 'mdx_c_configs')

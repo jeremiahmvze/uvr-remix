@@ -87,3 +87,19 @@ In-process `uvr6` API, inside a short-lived runner subprocess:
   a crash can't take the window down.
 - Paths: `AppPaths(user_data_dir=~/Library/Application Support/UVR Remix, models_dir=<that>/models)`. UVR6's
   `settings.json`, presets, ensembles and caches live beside the shared models folder. v1 keeps its own `data.pkl` inside its app.
+
+## Stage 1 result: engine swap at v1 parity
+- `remix/engine.py` is the bridge: `environment()` (UVR 6 `AppPaths`/registry/settings rooted at
+  `~/Library/Application Support/UVR Remix`, models shared with v1; both overridable with `UVR_USER_DATA_DIR` /
+  `UVR_MODELS_DIR`), `migrate_v1()` and `separate()`.
+- Settings bridge: UVR 6 kept UVR5's key names, so v1's `data.pkl` maps 1:1. Migration runs once (no `settings.json` yet)
+  with upstream's `uvr5_import.read_settings/apply_settings` from `/Applications/UVR Remix.app/.../data.pkl`, and copies
+  v1 presets, saved ensembles and `web_prefs.json` (skin) without overwriting. v1 is only read.
+- `uvr_cli.py`: same arguments and JSON lines as v1; `--model Ensemble:<saved name>` runs a saved UVR 6 ensemble, weights included.
+- `uvr_web.py`: settings via `engine.load_settings()/save_settings()` (unknown keys from old presets dropped); presets in
+  `<user data>/saved_settings`, prefs in `<user data>/web_prefs.json`. The JS is unchanged.
+- Tested on real songs (30 s sample mode): MDX-Net, VR, BS-Roformer (by file name), Demucs with `demucs_stems=Vocals`,
+  and a weighted 2-model Average Spec ensemble. All write `<export>/<Artist - Title>/<model>/<Artist - Title>_(Stem).wav`
+  (ensembles in `Ensemble - <name>/`, with per-model outputs in a `<name>_Outputs_<time>` subfolder). The web API ran
+  choose model → preset save/delete → run → done; the pywebview window starts clean.
+- Known: UVR 6 writes stems with mode 600 (its atomic temp files). Harmless for one user.

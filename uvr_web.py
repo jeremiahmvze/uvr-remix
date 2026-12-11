@@ -1,18 +1,19 @@
-"""UVR fork: web front end (pywebview window over HTML/CSS in gui_web/).
-Settings live in data.pkl (same file as the classic UI); separations run in a subprocess via uvr_cli.py.
-Launch: ./.venv/bin/python -W ignore uvr_web.py   (or double-click run_uvr.command)"""
-import glob, json, os, pickle, re, subprocess, sys, threading, webbrowser
+"""UVR Remix: web front end (pywebview window over HTML/CSS in gui_web/) on the UVR 6 engine.
+Settings are UVR 6's settings.json in ~/Library/Application Support/UVR Remix (remix/engine.py); separations run in
+a subprocess via uvr_cli.py. Launch: ~/.uvr6-venv/bin/python -W ignore uvr_web.py   (or double-click run_uvr.command)"""
+import glob, json, os, re, subprocess, sys, threading, webbrowser
 import xml.etree.ElementTree as ET
 import webview
-import catalog
-from song_id import song_info
+from remix import catalog, engine
+from remix.song_id import song_info
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(BASE)
 WEB = os.path.join(BASE, 'gui_web')
 SKINS = os.path.join(WEB, 'skins')
-PRESETS = os.path.join(BASE, 'gui_data', 'saved_settings')
-PREFS = os.path.join(BASE, 'gui_data', 'web_prefs.json')
+PATHS = engine.environment()[0]
+PRESETS = str(PATHS.saved_settings_dir)
+PREFS = str(engine.HOME / 'web_prefs.json')
 LIVE_THEMES = '/Applications/Ableton Live*.app/Contents/App-Resources/Themes/*.ask'
 NOT_IN_PRESETS = {'input_paths', 'lastDir', 'DualBatch_inputPaths', 'user_code', 'export_path', 'help_hints_var'}
 METHOD = {'VR': 'VR Architecture', 'MDX-Net': 'MDX-Net', 'MDX23C': 'MDX-Net', 'Demucs': 'Demucs'}
@@ -43,7 +44,7 @@ class Api:
         self._window = None
         self._proc = None
         self._s = self._load()
-        self._s['input_paths'] = ()  # every launch starts with an empty input list; all other settings carry over
+        self._s['input_paths'] = []  # every launch starts with an empty input list; all other settings carry over
         if self._s.get('chosen_process_method') == 'Ensemble Mode':
             # ponytail: the web UI can't build ensembles, so a saved one would just error on Start; keep it if that changes
             self._s['chosen_process_method'] = ''
@@ -57,13 +58,10 @@ class Api:
 
     # ---- plumbing ----
     def _load(self):
-        with open('data.pkl', 'rb') as f:
-            return pickle.load(f)
+        return engine.load_settings().to_dict()
 
     def _save(self):
-        with open('data.pkl.tmp', 'wb') as f:
-            pickle.dump(self._s, f)
-        os.replace('data.pkl.tmp', 'data.pkl')
+        engine.save_settings(self._s)
 
     def _js(self, fn, *args):
         if self._window:
@@ -112,7 +110,7 @@ class Api:
         return song_info(path) if os.path.isfile(path) else {}
 
     def set_inputs(self, paths):
-        self._s['input_paths'] = tuple(p for p in paths if os.path.isfile(p))
+        self._s['input_paths'] = [p for p in paths if os.path.isfile(p)]
         self._save()
         return list(self._s['input_paths'])
 
@@ -130,7 +128,7 @@ class Api:
 
     def apply_preset(self, name):
         data = catalog._json(self._preset_path(name), {})
-        self._s.update({k: tuple(v) if k == 'input_paths' else v for k, v in data.items() if k not in NOT_IN_PRESETS})
+        self._s.update({k: v for k, v in data.items() if k not in NOT_IN_PRESETS and k in self._s})
         self._save()
         self._prefs(preset=name)
         return self.state()
@@ -190,8 +188,8 @@ class Api:
         if self._proc and self._proc.poll() is None:
             return False
         args = [sys.executable, '-W', 'ignore', os.path.join(BASE, 'uvr_cli.py'), *self._s.get('input_paths', ()), '--json']
-        if demucs_stems and self._s.get('chosen_process_method') == 'Demucs':
-            args += ['--set', f'demucs_stems={demucs_stems}', '--save']
+        if self._s.get('chosen_process_method') == 'Demucs':
+            self.set('demucs_stems', demucs_stems or 'All Stems')
         self._proc = subprocess.Popen(args, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
         def pump(proc=self._proc):
@@ -201,8 +199,6 @@ class Api:
                 except ValueError:
                     pass  # library noise on stdout
             code = proc.wait()
-            self._s.update({k: v for k, v in self._load().items() if k not in self._s})  # keep our values, pick up new keys
-            self._save()
             self._js('UVR.onRun', {'exit': code})
         threading.Thread(target=pump, daemon=True).start()
         return True
