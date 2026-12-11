@@ -110,8 +110,17 @@ TOOLS = {
         o('choose_algorithm', 'Algorithm', type='choice', choices=_ENSEMBLE + [[c.COMBINE_INPUTS, c.COMBINE_INPUTS]]),
         o('ensemble_trim_shortest', 'Trim to the shortest file')]),
 }
+_EXP = 'Experimental on Mac: '
+NOTES = {
+    'Upscale Audio (UniverSR)': _EXP + 'can run out of Apple GPU memory, and on the CPU it is very slow.',
+    'Upscale Audio (AudioSR)': _EXP + 'a 6 GB model download, untested on Apple Silicon.',
+    'Apollo Restore': 'Needs your own Apollo model file (or one installed from Hugging Face on the Models tab).',
+    'Audio to MIDI': 'Needs a MIDI model installed from Hugging Face on the Models tab.',
+}
 for _n, _t in TOOLS.items():
     _t.setdefault('labels', [])
+    _t['note'] = NOTES.get(_n, '')
+    _t['experimental'] = _t['note'].startswith(_EXP)
     if any(op['key'].endswith('_model') for op in _t['options']):  # MedleyVox / UniverSR can run out of Apple GPU memory
         _t['options'].append(o('is_gpu_conversion', 'Use Apple GPU'))
     _t['name'] = _n

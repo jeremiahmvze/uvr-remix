@@ -541,14 +541,14 @@ const OPTV = {};  // option key -> value as edited (sent on Start)
 async function loadTools() {
   TL = await api().tools();
   for (const t of TL) for (const o of t.options) OPTV[o.key] ??= o.value;  // keep edits not yet sent
-  $('#t-pick').innerHTML = TL.map(t => `<option ${t.name === tool ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  $('#t-pick').innerHTML = TL.map(t => `<option value="${esc(t.name)}" ${t.name === tool ? 'selected' : ''}>${esc(t.name)}${t.experimental ? ' (Experimental on Mac)' : ''}</option>`).join('');
   renderTool();
 }
 $('#t-pick').onchange = e => { tool = e.target.value; LS.set('tool', tool); renderTool() };
 const HINT = { single: 'One file at a time; add several to run them in turn.', pair: 'Takes two files: choose A and B.', many: 'Takes all the files together; add two or more.' };
 function renderTool() {
   const t = tspec(); if (!t) return;
-  $('#t-note').textContent = HINT[t.inputs] + (t.name === 'AutoMashup' ? ' The first file is the main song.' : '');
+  $('#t-note').textContent = HINT[t.inputs] + (t.name === 'AutoMashup' ? ' The first file is the main song.' : '') + (t.note ? ' ⚠️ ' + t.note : '');
   renderToolInputs(t);
   $('#t-opts').innerHTML = t.options.map((o, i) => {
     const v = OPTV[o.key], pair = c => Array.isArray(c) ? c : [c, c];
