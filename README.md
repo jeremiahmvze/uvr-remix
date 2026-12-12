@@ -9,9 +9,9 @@ A Mac port of [Ultimate Vocal Remover 6](https://github.com/Anjok07/ultimatevoca
 **Added in UVR Remix**
 - ✅ **Native on Apple Silicon.** Separations and Audio Tools run on the Apple GPU.
 - ✅ **A better model browser.** Sort and filter every model, with benchmark scores (median SDR) so you can compare quality before you download.
-- ✅ **Skins,** including one that matches your Ableton Live theme.
-- ✅ **Song cards.** Title, artist, album and cover art for every file you add, from its tags or Shazam. Your music files are never modified.
-- ✅ **Organized output.** Stems land in `<output folder>/<Artist - Title>/<Model>/`.
+- ✅ **Skins,** includes a couple of cool skins, skin support coming soon.
+- ✅ **Song cards.** Title, artist, album and cover art for every file you add, from its tags or Shazam. Your music files are never modified, just for visual organization.
+- ✅ **Organized output.** Stems output in a different folder format, defaulting to `<output folder>/<Artist - Title>/<Model>/`.
 - ✅ **Saved presets,** with your last settings restored at launch.
 
 **From the UVR 6 update**
