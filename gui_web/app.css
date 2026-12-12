@@ -119,6 +119,17 @@ a{color:var(--accent);font-weight:700;text-decoration:none;cursor:pointer}
 .skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .skins button{padding:10px;border-radius:10px;cursor:pointer;font-weight:650;text-transform:capitalize;text-align:left}
 .skins button.on{outline:2px solid var(--accent)}
+.skin-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.skin-ed{display:flex;flex-direction:column;gap:10px}.skin-ed[hidden]{display:none}
+.skin-ed .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.skin-ed input.txt{width:100%;max-width:240px}
+.skin-ed .vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px}
+.skin-ed .vars label{display:flex;align-items:center;gap:6px;font-size:12.5px;min-width:0}
+.skin-ed .vars label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}
+.skin-ed input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--edge);border-radius:6px;background:none;cursor:pointer}
+.skin-ed input[type=range]{accent-color:var(--accent);min-width:0;width:70px}
+.skin-ed .vars label.wide{grid-column:1/-1}.skin-ed .vars label.wide input[type=range]{flex:1;width:auto}
+.skin-ed output{font-size:11.5px;color:var(--mute);min-width:36px}
 .list-plain{display:flex;flex-direction:column;gap:6px}
 .list-plain div{display:flex;justify-content:space-between;align-items:center;padding:7px 10px}
 p.help{font-size:12.5px;color:var(--mute);margin:6px 0 10px;line-height:1.5}

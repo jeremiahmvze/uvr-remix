@@ -93,10 +93,12 @@
    <div class="card glass">
     <h3>Skin</h3>
     <div class="skins" id="skins"></div>
+    <div class="skin-actions" id="skin-actions"></div>
+    <div class="skin-ed" id="skin-ed" hidden></div>
     <h3 class="mt">Ableton theme</h3>
     <p class="help">The Ableton skin is built from a Live theme file, so it matches your DAW. Pick the theme you use in Live (Settings › Theme &amp; Colors).</p>
     <select id="live-theme"></select>
-    <p class="help">Make your own skin: copy a file in gui_web/skins/, change the colours, restart.</p>
+    <p class="help">Design your own skin with New skin, or start from the selected one with Edit a copy. Skins are plain .css files you can import and export.</p>
    </div>
    <div class="card glass">
     <h3>Presets</h3>
@@ -110,5 +112,6 @@
   </div>
  </section>
 </div>
+<script src="skinmaker.js"></script>
 <script src="app.js"></script>
 </body></html>

@@ -28,11 +28,19 @@ window.addEventListener('pywebviewready', reload);
 async function reload() {
   S = await api().state();
   running = S.running;
-  applySkin(S.skin);
+  if (!K) applySkin(S.skin);  // an open skin editor is previewing its own colours
   renderAll();
   loadTools();
 }
-function applySkin(name, bust) { $('#skin').href = `skins/${name}.css${bust ? '?' + Date.now() : ''}` }
+// Built-in skins swap the <link>; user skins set every variable inline, which overrides the linked file.
+function applySkin(name, bust) {
+  if (!name.startsWith('u:')) $('#skin').href = `skins/${name}.css${bust ? '?' + Date.now() : ''}`;
+  setSkinVars(name.startsWith('u:') ? S.user_skins[name]?.vars : null);
+}
+function setSkinVars(v) {
+  const st = document.documentElement.style;
+  for (const k of SKIN_KEYS) { const p = k === 'color-scheme' ? k : '--' + k; v?.[k] ? st.setProperty(p, v[k]) : st.removeProperty(p) }
+}
 const cur = () => S.models.find(m => m.id === S.current);
 const status = (t, bad) => { const s = $(toolRun ? '#t-status' : '#status'); s.textContent = t; s.className = bad ? 'err' : '' };
 const setBar = p => $(toolRun ? '#t-bar' : '#bar').style.width = Math.max(0, Math.min(100, p)) + '%';
@@ -355,13 +363,102 @@ $('#detail').onclick = e => {
 
 // ---------- settings ----------
 function renderSettings() {
-  const skins = [...new Set([...S.skins.filter(s => s !== 'ableton'), ...(S.live_themes.length ? ['ableton'] : [])])];
-  $('#skins').innerHTML = skins.map(s => `<button class="inner ${s === S.skin ? 'on' : ''}" data-skin="${s}">${esc(SKIN_NAMES[s] || s)}</button>`).join('');
+  const skins = [...new Set([...S.skins.filter(s => s !== 'ableton'), ...(S.live_themes.length ? ['ableton'] : [])]), ...Object.keys(S.user_skins)];
+  $('#skins').innerHTML = skins.map(s => `<button class="inner ${s === S.skin ? 'on' : ''}" data-skin="${esc(s)}">${esc(skinName(s))}</button>`).join('');
+  const mine = S.skin.startsWith('u:');
+  $('#skin-actions').innerHTML = [['new', 'New skin'], ['copy', 'Edit a copy'], ['edit', 'Edit', !mine], ['del', 'Delete', !mine], ['imp', 'Import .css'], ['exp', 'Export .css']]
+    .map(([a, t, off]) => `<button class="chip small" data-sa="${a}" ${off ? 'disabled' : ''}>${t}</button>`).join('');
+  $('#skins').style.display = $('#skin-actions').style.display = K ? 'none' : '';
+  $('#skin-ed').hidden = !K;
   $('#live-theme').innerHTML = S.live_themes.map(t => `<option ${t === S.live_theme ? 'selected' : ''}>${esc(t)}</option>`).join('') || '<option>Ableton Live not found</option>';
   $('#preset-list').innerHTML = S.presets.map(p => `<div class="inner"><span>${esc(p)}</span><button class="chip small ghost" data-del="${esc(p)}">Delete</button></div>`).join('') || '<small>No presets saved yet.</small>';
 }
 $('#skins').onclick = async e => { const b = e.target.closest('[data-skin]'); if (!b) return; S.skin = await api().set_skin(b.dataset.skin); applySkin(S.skin, true); renderSettings() };
 $('#live-theme').onchange = async e => { S.live_theme = e.target.value; S.skin = await api().set_skin('ableton', e.target.value); applySkin('ableton', true); renderSettings() };
+// ---------- skin maker ----------
+let K = null;  // the open editor: { id (user skin being edited, or null), name, mode: 'quick' | 'adv', seeds, v (all variables) }
+const skinVars = id => id.startsWith('u:') ? S.user_skins[id]?.vars : S.skin_vars[id];
+const skinName = id => id.startsWith('u:') ? S.user_skins[id]?.name || id : SKIN_NAMES[id] || id;
+const skinSlug = n => n.replace(/[^A-Za-z0-9 ._()&+-]/g, '').trim().slice(0, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');  // mirrors remix/skins.py
+const seedsOf = v => ({ bg: v.bg, ink: v.ink, accent: v.accent, scheme: v['color-scheme'] });
+const SEEDS = [['bg', 'Background'], ['ink', 'Text'], ['accent', 'Accent']];
+const SKIN_LABEL = { 'on-accent': 'Text on accent', w1: 'Wave 1', w2: 'Wave 2', w3: 'Wave 3', vox: 'Vocals', inst: 'Instrumental', drm: 'Drums', bass: 'Bass', oth: 'Other',
+  glass: 'Glass', glass2: 'Glass 2', edge: 'Edge', hi: 'Highlight', line: 'Lines', shadow: 'Shadow', bg: 'Background', ink: 'Text', mute: 'Muted text', accent: 'Accent' };
+
+async function refreshSkins() { S = await api().state(); running = S.running; applySkin(S.skin); renderAll() }
+function openEditor(vars, id, name) {
+  const base = vars ? normalize(vars) : null;
+  const seeds = base ? seedsOf(base) : { bg: '#edf2ef', ink: '#1d2622', accent: '#2e8b6e', scheme: 'light' };
+  K = { id, name: name || 'My skin', mode: 'quick', seeds, v: { ...derive(seeds), ...base } };  // derive() fills anything a skin lacks
+  renderEditor(); renderSettings(); setSkinVars(K.v);
+}
+function renderEditor() {
+  const v = K.v, quick = K.mode === 'quick', chip = (on, a, val, t) => `<button class="chip small ${on ? 'on' : ''}" data-${a}="${val}">${t}</button>`;
+  const col = (k, t, hex) => `<label><span>${t}</span><input type="color" data-k="${k}" value="${hex}"></label>`;
+  const adv = [...SKIN_SOLID, ...SKIN_GLASS].map(k => {
+    const p = parseCol(v[k]), t = SKIN_LABEL[k] || k;
+    return SKIN_GLASS.includes(k)
+      ? `<label class="wide"><span style="flex:0 0 80px">${t}</span><input type="color" data-k="${k}" value="${rgbHex(p.c)}"><input type="range" data-a="${k}" min="0" max="1" step=".01" value="${p.a}"><output>${Math.round(p.a * 100)}%</output></label>`
+      : col(k, t, rgbHex(p.c));
+  }).join('') + `<label class="wide"><span style="flex:0 0 80px">Wash</span><input type="range" data-n="wash" min="0" max="1" step=".01" value="${parseFloat(v.wash)}"><output>${parseFloat(v.wash)}</output></label>
+    <label class="wide"><span style="flex:0 0 80px">Corners</span><input type="range" data-n="radius" min="0" max="24" step="1" value="${parseInt(v.radius)}"><output>${parseInt(v.radius)}px</output></label>`;
+  $('#skin-ed').innerHTML = `
+    <div class="row"><input class="txt" id="ed-name" maxlength="40" placeholder="Skin name" value="${esc(K.name)}">
+      ${chip(quick, 'mode', 'quick', 'Quick')}${chip(!quick, 'mode', 'adv', 'Advanced')}</div>
+    <div class="row">${chip(v['color-scheme'] !== 'dark', 'scheme', 'light', 'Light')}${chip(v['color-scheme'] === 'dark', 'scheme', 'dark', 'Dark')}</div>
+    <div class="vars">${quick ? SEEDS.map(([k, t]) => `<label><span>${t}</span><input type="color" data-seed="${k}" value="${rgbHex(parseCol(K.seeds[k]).c)}"></label>`).join('') : adv}</div>
+    ${quick ? '<small>Everything else is worked out from these three colours. Use Advanced to fine-tune.</small>' : ''}
+    <div class="row"><button class="chip btn-accent" data-ed="save">Save</button><button class="chip" data-ed="cancel">Cancel</button></div>`;
+}
+$('#skin-ed').oninput = e => {
+  const t = e.target, row = t.closest('label');
+  if (t.dataset.seed) { K.seeds[t.dataset.seed] = t.value; K.v = derive(K.seeds) }
+  else if (t.dataset.k || t.dataset.a) {
+    const k = t.dataset.k || t.dataset.a;
+    if (!SKIN_GLASS.includes(k)) K.v[k] = t.value;
+    else { const a = +row.querySelector('[type=range]').value; K.v[k] = rgbaStr(hexRgb(row.querySelector('[type=color]').value), a); row.querySelector('output').textContent = Math.round(a * 100) + '%' }
+  } else if (t.dataset.n) {
+    K.v[t.dataset.n] = t.dataset.n === 'wash' ? String(+t.value) : t.value + 'px';
+    row.querySelector('output').textContent = t.dataset.n === 'wash' ? +t.value : t.value + 'px';
+  } else return;
+  setSkinVars(K.v);
+};
+$('#skin-ed').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  K.name = $('#ed-name').value;
+  if (b.dataset.mode) { K.mode = b.dataset.mode; K.seeds = seedsOf(K.v); renderEditor() }  // switching keeps the colours as they are
+  else if (b.dataset.scheme) {
+    K.v['color-scheme'] = b.dataset.scheme;
+    if (K.mode === 'quick' && K.seeds.scheme !== b.dataset.scheme) {  // a light skin flipped to dark swaps background and text
+      K.seeds = { ...K.seeds, bg: K.seeds.ink, ink: K.seeds.bg, scheme: b.dataset.scheme }; K.v = derive(K.seeds);
+    }
+    renderEditor(); setSkinVars(K.v);
+  } else if (b.dataset.ed === 'cancel') { K = null; applySkin(S.skin); renderSettings() }
+  else if (b.dataset.ed === 'save') {
+    const name = K.name.trim(), slug = skinSlug(name) || 'skin';
+    if (!K.id && S.user_skins['u:' + slug]) return status(`A skin called “${name}” already exists`, true);
+    const r = await api().save_skin(name, K.v, K.id);
+    if (r.error) return status(r.error, true);
+    K = null; await refreshSkins(); status(`Skin “${skinName(r.id)}” saved`);
+  }
+};
+$('#skin-actions').onclick = async e => {
+  const b = e.target.closest('[data-sa]'); if (!b) return;
+  const a = b.dataset.sa, vars = skinVars(S.skin), name = skinName(S.skin);
+  if (a === 'new') openEditor();
+  else if (a === 'imp') {
+    const r = await api().import_skin(); if (!r) return;
+    if (r.error) return status(r.error, true);
+    await api().set_skin(r.id); await refreshSkins(); status(`Imported “${r.name}”`);
+  } else if (!vars) status('This skin has no colours to read yet', true);
+  else if (a === 'copy') openEditor(vars, null, name + ' copy');
+  else if (a === 'edit') openEditor(vars, S.skin, name);
+  else if (a === 'exp') { const r = await api().export_skin(name, vars); if (r) status(`Exported to ${r.path}`) }
+  else if (a === 'del') {
+    if (b.dataset.armed) { await api().delete_skin(S.skin); await refreshSkins(); status(`Skin “${name}” deleted`) }
+    else { b.dataset.armed = 1; b.textContent = 'Confirm delete' }
+  }
+};
 $('#preset-list').onclick = async e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
   if (b.dataset.armed) { S = await api().delete_preset(b.dataset.del); renderAll() } else { b.dataset.armed = 1; b.textContent = 'Confirm delete' }

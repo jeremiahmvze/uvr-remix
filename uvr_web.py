@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import soundfile as sf
 import webview
-from remix import catalog, engine, tool_specs
+from remix import catalog, engine, skins, tool_specs
 from remix.song_id import song_info
 import uvr6.constants as c
 from uvr6.settings.presets import PresetStore, SavedEnsemble
@@ -141,7 +141,9 @@ class Api:
             'current': current, 'models': self._models, 'ens': self._ens_state(),
             'presets': self._presets(), 'active_preset': self._p.get('preset'), 'modified': self._modified(),
             'skins': sorted(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(SKINS, '*.css'))),
-            'skin': self._p.get('skin', 'tomato'), 'live_themes': [os.path.basename(t)[:-4] for t in themes],
+            'skin': self._skin(), 'user_skins': skins.user_skins(),
+            'skin_vars': {os.path.basename(p)[:-4]: skins.parse(open(p).read())[1] for p in glob.glob(os.path.join(SKINS, '*.css'))},
+            'live_themes': [os.path.basename(t)[:-4] for t in themes],
             'live_theme': self._p.get('live_theme', 'Default Dark Neutral Medium'), 'running': bool(self._proc and self._proc.poll() is None),
         }
 
@@ -253,7 +255,49 @@ class Api:
         with open(PREFS, 'w') as f:
             json.dump(self._p, f, indent=1)
 
+    def _skin(self):
+        """The saved skin, or the default when it was a user skin that is gone."""
+        k = self._p.get('skin', 'tomato')
+        return k if not k.startswith('u:') or k in skins.user_skins() else 'tomato'
+
+    def save_skin(self, name, values, old_id=None):
+        """Save the skin maker's result as a user skin and switch to it. {'id'} or {'error'}."""
+        try:
+            sid = skins.save(name, values, old_id)
+        except ValueError as e:
+            return {'error': str(e)}
+        if old_id and self._p.get('skin') == old_id:
+            self._prefs(skin=sid)
+        return {'id': self.set_skin(sid)}
+
+    def delete_skin(self, skin_id):
+        skins.delete(skin_id)
+        if self._p.get('skin') == skin_id:
+            self._prefs(skin='tomato')
+        return self._skin()
+
+    def import_skin(self):
+        r = self._window.create_file_dialog(webview.FileDialog.OPEN, file_types=('Skin (*.css)', 'All files (*.*)'))
+        if not r:
+            return None
+        try:
+            sid, name = skins.import_file(r[0])
+        except (ValueError, OSError) as e:
+            return {'error': str(e)}
+        return {'id': sid, 'name': name}
+
+    def export_skin(self, name, values):
+        r = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=skins.slug(name) + '.css')
+        if not r:
+            return None
+        path = r if isinstance(r, str) else r[0]
+        with open(path, 'w') as f:
+            f.write(skins.to_css(name, values))
+        return {'path': path}
+
     def set_skin(self, skin, live_theme=None):
+        if skin.startswith('u:') and skin not in skins.user_skins():
+            skin = 'tomato'
         if skin == 'ableton':
             live_theme = live_theme or self._p.get('live_theme', 'Default Dark Neutral Medium')
             ask = next((t for t in glob.glob(LIVE_THEMES) if os.path.basename(t)[:-4] == live_theme), None)
